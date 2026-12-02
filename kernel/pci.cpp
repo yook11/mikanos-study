@@ -2,6 +2,7 @@
 #include <cstddef>
 #include "asmfunc.h"
 #include "pci.hpp"
+#include "error.hpp"
 
 namespace {
 using namespace pci;
@@ -20,27 +21,27 @@ uint32_t MakeAddress(uint8_t bus, uint8_t device,
         | (reg_addr & 0xfcu);
 }
 
-Error AddDevice(uint8_t bus, uint8_t device,
-                uint8_t function, uint8_t header_type) {
+Error AddDevice(Device device) {
     if (num_device == devices.size()) {
-        return Error::kFull;
+        return MAKE_ERROR(Error::kFull);
     }
 
-    devices[num_device] = Device{bus, device, function, header_type};
+    devices[num_device] = device;
     ++num_device;
-    return Error::kSuccess;
+    return MAKE_ERROR(Error::kSuccess);
 }
 
 Error ScanBus(uint8_t bus);
 
 Error ScanFunction(uint8_t bus, uint8_t device, uint8_t function) {
     auto header_type = ReadHeaderType(bus, device, function);
-    if (auto err =AddDevice(bus, device, function, header_type)) {
+    ClassCode class_code = ReadClassCode(bus, device, function);
+    Device dev{bus, device, function, header_type, class_code};
+    if (auto err = AddDevice(dev)) {
         return err;
     }
-    auto class_code = ReadClassCode(bus, device, function);
-    uint8_t base = (class_code >> 24) & 0xffu;
-    uint8_t sub = (class_code >> 16) & 0xffu;
+    uint8_t base = class_code.base;
+    uint8_t sub = class_code.sub;
 
     if (base == 0x06u && sub == 0x04u) {
         // standard PCI-PCI bridge
@@ -49,7 +50,7 @@ Error ScanFunction(uint8_t bus, uint8_t device, uint8_t function) {
         return ScanBus(secondary_bus);
     }
 
-    return Error::kSuccess;
+    return MAKE_ERROR(Error::kSuccess);
 }
 
 Error ScanDevice(uint8_t bus, uint8_t device){
@@ -57,7 +58,7 @@ Error ScanDevice(uint8_t bus, uint8_t device){
         return err;
     }
     if (IsSingleFunctionDevice(ReadHeaderType(bus, device, 0))) {
-        return Error::kSuccess;
+        return MAKE_ERROR(Error::kSuccess);
     }
     for (uint8_t function = 1; function < 8; ++function) {
         if (ReadVendorId(bus, device, function) == 0xffffu) {
@@ -67,7 +68,7 @@ Error ScanDevice(uint8_t bus, uint8_t device){
             return err;
         }
     }
-    return Error::kSuccess;
+    return MAKE_ERROR(Error::kSuccess);
 }
 
 Error ScanBus(uint8_t bus) {
@@ -79,7 +80,7 @@ Error ScanBus(uint8_t bus) {
             return err;
         }
     }
-    return Error::kSuccess;
+    return MAKE_ERROR(Error::kSuccess);
 }
 
 }  // namespace
@@ -103,14 +104,23 @@ uint16_t ReadVendorId(uint8_t bus, uint8_t device, uint8_t function) {
     return ReadData() & 0xffffu;
 }
 
+uint16_t ReadVendorId(const Device& dev) {
+    return ReadVendorId(dev.bus, dev.device, dev.function);
+}
+
 uint8_t ReadHeaderType(uint8_t bus, uint8_t device, uint8_t function) {
     WriteAddress(MakeAddress(bus, device, function, 0x0c));
     return (ReadData() >> 16) & 0xffu;
 }
 
-uint32_t ReadClassCode(uint8_t bus, uint8_t device, uint8_t function) {
+ClassCode ReadClassCode(uint8_t bus, uint8_t device, uint8_t function) {
     WriteAddress(MakeAddress(bus, device, function, 0x08));
-    return ReadData();
+    uint32_t read_data =  ReadData();
+    return ClassCode{
+        static_cast<uint8_t>((read_data >> 24) & 0xff), 
+        static_cast<uint8_t>((read_data >> 16) & 0xff), 
+        static_cast<uint8_t>((read_data >> 8) & 0xff)
+    };
 }
 
 uint32_t ReadBusNumbers(uint8_t bus, uint8_t device, uint8_t function) {
@@ -121,6 +131,29 @@ uint32_t ReadBusNumbers(uint8_t bus, uint8_t device, uint8_t function) {
 uint16_t ReadDeviceId(uint8_t bus, uint8_t device, uint8_t function) {
     WriteAddress(MakeAddress(bus, device, function, 0x00));
     return ReadData() >> 16 & 0xffffu;
+}
+
+uint32_t ReadConfReg(const Device& dev, uint8_t reg_addr) {
+    WriteAddress(MakeAddress(dev.bus, dev.device, dev.function, reg_addr));
+    return ReadData();
+}
+
+WithError<uint64_t> ReadBar(Device& device, unsigned int bar_index) {
+    if (bar_index >= 6) return {0, MAKE_ERROR(Error::kIndexOutOfRange)};
+    const auto bar_addr = 0x10 + 4 * bar_index;
+    uint32_t bar_lower = ReadConfReg(device, bar_addr);
+    if ((bar_lower & 4u) == 0) {
+        return {bar_lower, MAKE_ERROR(Error::kSuccess)};
+    }
+    if (bar_index == 5) return {0, MAKE_ERROR(Error::kIndexOutOfRange)};
+    uint32_t bar_upper = ReadConfReg(device, bar_addr + 4);
+    uint64_t bar = (static_cast<uint64_t>(bar_upper) << 32) | (static_cast<uint64_t>(bar_lower));
+    return {bar, MAKE_ERROR(Error::kSuccess)};
+}
+
+void WriteConfReg(const Device& dev, uint8_t reg_addr, uint32_t value) {
+    WriteAddress(MakeAddress(dev.bus, dev.device, dev.function, reg_addr));
+    WriteData(value);
 }
 
 bool IsSingleFunctionDevice(uint8_t header_type) {
@@ -143,7 +176,7 @@ Error ScanAllBus() {
             return err;
         }
     }
-    return Error::kSuccess;
+    return MAKE_ERROR(Error::kSuccess);
 }
 
 }  // namespace pci
