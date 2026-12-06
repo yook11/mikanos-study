@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <array>
+#include "x86_descriptor.hpp"
 
 class InterruptVector {
     public:
@@ -8,11 +9,6 @@ class InterruptVector {
             kXHCI = 0x40,
         };
 };
-
-enum class DescriptorType {
-    kInterruptGate = 14,
-};
-
 
 union InterruptDescriptorAttribute {
     uint16_t data;
