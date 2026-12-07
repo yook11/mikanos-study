@@ -21,6 +21,7 @@
 #include "usb/xhci/trb.hpp"
 #include "paging.hpp"
 #include "segment.hpp"
+#include "memory_manager.hpp"
 
 void operator delete(void* obj) noexcept {
 }
@@ -88,6 +89,8 @@ void IntHandlerXHCI(InterruptFrame* frame) {
 }
 
 usb::xhci::Controller* xhc;
+char memory_manager_buf[sizeof(BitmapMemoryManager)];
+BitmapMemoryManager* memory_manager;
 
 alignas(16) uint8_t kernel_main_stack[1024 * 1024];
 
@@ -104,6 +107,32 @@ extern "C" void KernelMainNewStack(
   SetCSSS(kernel_cs, kernel_ss);
 
   SetupIdentityPageTable();
+
+  ::memory_manager = new(memory_manager_buf) BitmapMemoryManager;
+
+  const auto memory_map_base = reinterpret_cast<uintptr_t>(memory_map.buffer);
+  uintptr_t available_end = 0;
+  for (uintptr_t iter = memory_map_base;
+       iter < memory_map_base + memory_map.map_size;
+       iter += memory_map.descripter_size) {
+    auto desc = reinterpret_cast<const MemoryDescriptor*>(iter);
+    if (available_end < desc->physical_start) {
+      memory_manager->MarkAllocated(
+        FrameID{available_end / kBytesPerFrame},
+        (desc->physical_start - available_end) / kBytesPerFrame);
+    }
+
+    const auto physical_end = 
+      desc->physical_start + desc->number_of_pages * kUEFIPageSize;
+    if (IsAvailable(static_cast<MemoryType>(desc->type))) {
+      available_end = physical_end;
+    } else {
+      memory_manager->MarkAllocated(
+        FrameID{desc->physical_start / kBytesPerFrame},
+        desc->number_of_pages * kUEFIPageSize / kBytesPerFrame);
+    }
+  }
+  memory_manager->SetMemoryRange(FrameID{1}, FrameID{available_end / kBytesPerFrame});
 
   switch (frame_buffer_config.pixel_format) {
     case kPixelRGBResv8BitPerColor:
