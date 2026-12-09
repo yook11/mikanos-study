@@ -23,6 +23,7 @@
 #include "segment.hpp"
 #include "memory_manager.hpp"
 #include "layer.hpp"
+#include "timer.hpp"
 
 void operator delete(void* obj) noexcept {
 }
@@ -71,7 +72,11 @@ LayerManager* layer_manager;
 unsigned int mouse_layer_id;
 void MouseObserver(int8_t displacement_x, int8_t displacement_y) {
   layer_manager->MoveRelative(mouse_layer_id, {displacement_x, displacement_y});
+  StartLAPICTimer();
   layer_manager->Draw();
+  auto elapsed = LAPICTimerElapsed();
+  StopLAPICTimer();
+  printk("MouseObserver: elapsed = %u\n", elapsed);
 }
 
 struct Message {
@@ -164,6 +169,8 @@ extern "C" void KernelMainNewStack(
   printk("Welcome to MikanOS!\n");
   SetLogLevel(kWarn);
 
+  InitializeLAPICTimer();
+
   DrawDesktop(*bgwriter);
   console->SetWriter(bgwriter);
 
@@ -203,7 +210,6 @@ extern "C" void KernelMainNewStack(
     }
   }
   
-
   std::array<Message, 32> main_queue_data;
   ArrayQueue<Message> main_queue{main_queue_data};
   ::main_queue = &main_queue;
