@@ -65,3 +65,17 @@ Error BitmapMemoryManager::Free(FrameID start_frame, size_t num_frames) {
     }
     return MAKE_ERROR(Error::kSuccess);
 }
+
+extern "C" caddr_t program_break, program_break_end;
+
+Error InitializeHeap(BitmapMemoryManager& memory_manager) {
+    const int kHeapFrame = 64 * 512;
+    const auto heap_start = memory_manager.Allocate(kHeapFrame);
+    if (heap_start.error) {
+        return heap_start.error;
+    }
+
+    program_break = reinterpret_cast<caddr_t>(heap_start.value.ID() * kBytesPerFrame);
+    program_break_end = program_break + kHeapFrame * kBytesPerFrame;
+    return MAKE_ERROR(Error::kSuccess);
+}
