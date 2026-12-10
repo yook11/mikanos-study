@@ -79,7 +79,7 @@ void MouseObserver(int8_t displacement_x, int8_t displacement_y) {
   mouse_position = ElementMax(newpos, {0, 0});
 
   layer_manager->Move(mouse_layer_id, mouse_position);
-  layer_manager->Draw();
+  layer_manager->Draw(mouse_layer_id);
 }
 
 struct Message {
@@ -158,40 +158,40 @@ extern "C" void KernelMainNewStack(
       break;
   }
 
-  const int kFrameWidth = frame_buffer_config.horizontal_resolution;
-  const int kFrameHeight = frame_buffer_config.vertical_resolution;
-
-  auto bgwindow = std::make_shared<Window>(
-    kFrameWidth, kFrameHeight, frame_buffer_config.pixel_format);
-  auto bgwriter = bgwindow->Writer();
-
+  // 1 レイヤーができるまで画面に直接
   DrawDesktop(*pixel_writer);
   console = new(console_buf) Console{
     kDesktopFGColor, kDesktopBGColor
   };
-
-
   console->SetWriter(pixel_writer);
   printk("Welcome to MikanOS!\n");
   SetLogLevel(kWarn);
 
-  DrawDesktop(*bgwriter);
-  console->SetWindow(bgwindow);
-
+  // 2 画面サイズ
   screen_size.x = frame_buffer_config.horizontal_resolution;
   screen_size.y = frame_buffer_config.vertical_resolution;
 
+  // 3 ウィンドウを作る
+  auto bgwindow = std::make_shared<Window>(
+    screen_size.x, screen_size.y, frame_buffer_config.pixel_format);
+  auto bgwriter = bgwindow->Writer();
+  DrawDesktop(*bgwriter);
+
+  auto console_window = std::make_shared<Window>(
+    Console::kColumns * 8, Console::kRows * 16, frame_buffer_config.pixel_format);
+  console->SetWindow(console_window);
+
   auto main_window = std::make_shared<Window>(
-    160, 68, frame_buffer_config.pixel_format);
+    160, 52, frame_buffer_config.pixel_format);
   DrawWindow(*main_window->Writer(), "Hello Window");
-  WriteString(*main_window->Writer(), {24, 28}, "Welcome to", {0, 0, 0});
-  WriteString(*main_window->Writer(), {24, 44}, " MikanOS world!", {0, 0, 0});
 
   auto mouse_window = std::make_shared<Window>(
     kMouseCursorWidth, kMouseCursorHeight, frame_buffer_config.pixel_format);
   mouse_window->SetTransparentColor(kMouseTransparentColor);
   DrawMouseCursor(mouse_window->Writer(), {0, 0});
+  mouse_position = {200, 200};
 
+  // 4 描画先の画面とレイヤーマネージャー
   FrameBuffer screen;
   if (auto err = screen.Initialize(frame_buffer_config)) {
     Log(kError, "failed to initialize frame buffer: %s at %s:%d\n",
@@ -201,23 +201,30 @@ extern "C" void KernelMainNewStack(
   layer_manager = new LayerManager;
   layer_manager->SetWriter(&screen);
 
+  // 5 レイヤーに登録する（奥から順番に）
   auto bglayer_id = layer_manager->NewLayer()
     .SetWindow(bgwindow)
     .Move({0,0})
     .ID();
-  mouse_layer_id = layer_manager->NewLayer()
-    .SetWindow(mouse_window)
-    .Move({200, 200})
-    .ID();
+  console->SetLayerID(layer_manager->NewLayer()
+    .SetWindow(console_window)
+    .Move({0, 0})
+    .ID());
   auto main_window_layer_id = layer_manager->NewLayer()
     .SetWindow(main_window)
     .Move({300, 100})
     .ID();
+  mouse_layer_id = layer_manager->NewLayer()
+    .SetWindow(mouse_window)
+    .Move({mouse_position})
+    .ID();
 
+  // 画面に重なる順番を決めて、全体を描く。
   layer_manager->UpDown(bglayer_id, 0);
-  layer_manager->UpDown(mouse_layer_id, 1);
-  layer_manager->UpDown(main_window_layer_id, 1);
-  layer_manager->Draw();
+  layer_manager->UpDown(console->LayerID(), 1);
+  layer_manager->UpDown(main_window_layer_id, 2);
+  layer_manager->UpDown(mouse_layer_id, 3);
+  layer_manager->Draw({{0, 0}, screen_size});
 
   printk("memory_map: %p\n", &memory_map);
   for (uintptr_t iter = reinterpret_cast<uintptr_t>(memory_map.buffer);
@@ -318,11 +325,19 @@ extern "C" void KernelMainNewStack(
       }
     }
   }
+  char str[128];
+  unsigned int count = 0;
 
   while (true) {
+    ++count;
+    sprintf(str, "%010u", count);
+    FillRectangle(*main_window->Writer(), {24, 28}, {8 * 10, 16}, {0xc6, 0xc6, 0xc6});
+    WriteString(*main_window->Writer(), {24, 28}, str, {0, 0, 0});
+    layer_manager->Draw(main_window_layer_id);
+
     __asm__("cli");
     if (main_queue.Count() == 0) {
-      __asm__("sti\n\thlt");
+      __asm__("sti");
       continue;
     }
 

@@ -3,6 +3,7 @@
 #include <cstring>
 #include <algorithm>
 #include "error.hpp"
+#include "graphics.hpp"
 
 namespace {
 
@@ -76,30 +77,27 @@ Error FrameBuffer::Initialize(const FrameBufferConfig& config) {
     return MAKE_ERROR(Error::kSuccess);
 }
 
-Error FrameBuffer::Copy(Vector2D<int> pos, const FrameBuffer& src) {
+Error FrameBuffer::Copy(Vector2D<int> dst_pos, const FrameBuffer& src, const Rectangle<int>& src_area) {
     if (config_.pixel_format != src.config_.pixel_format) {
         return MAKE_ERROR(Error::kUnknownPixelFormat);
     }
 
-    const auto bits_per_pixel = BitsPerPixel(config_.pixel_format);
-    if (bits_per_pixel <= 0) {
+    const auto bytes_per_pixel = BytesPerPixel(config_.pixel_format);
+    if (bytes_per_pixel <= 0) {
         return MAKE_ERROR(Error::kUnknownPixelFormat);
     }
-    const auto dst_size = FrameBufferSize(config_);
-    const auto src_size = FrameBufferSize(src.config_);
 
-    const Vector2D<int> dst_start = ElementMax(pos, {0, 0});
-    const Vector2D<int> dst_end   = ElementMin(pos + src_size, dst_size);
+    const Rectangle<int> src_area_shifted{dst_pos, src_area.size};
+    const Rectangle<int> src_outline{dst_pos - src_area.pos, FrameBufferSize(src.config_)};
+    const Rectangle<int> dst_outline{{0, 0}, FrameBufferSize(config_)};
+    const auto copy_area = dst_outline & src_outline & src_area_shifted;
+    const auto src_start_pos = copy_area.pos - (dst_pos - src_area.pos);
 
-    const auto bytes_per_pixel = BytesPerPixel(config_.pixel_format);
-    const auto bytes_per_copy_line = 
-        bytes_per_pixel * (dst_end.x - dst_start.x);
-    
-    uint8_t* dst_buf = FrameAddrAt(dst_start, config_);
-    const uint8_t* src_buf = FrameAddrAt({0, 0}, src.config_);
+    uint8_t* dst_buf = FrameAddrAt(copy_area.pos, config_);
+    const uint8_t* src_buf = FrameAddrAt(src_start_pos, src.config_);
 
-    for (int dy = 0; dy < dst_end.y - dst_start.y; ++dy) {
-        memcpy(dst_buf, src_buf, bytes_per_copy_line);
+    for (int dy = 0; dy < copy_area.size.y; ++dy) {
+        memcpy(dst_buf, src_buf, bytes_per_pixel * copy_area.size.x);
         dst_buf += BytesPerScanLine(config_);
         src_buf += BytesPerScanLine(src.config_);
     }
