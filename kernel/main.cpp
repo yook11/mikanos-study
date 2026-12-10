@@ -44,6 +44,12 @@ int printk(const char* format, ...) {
   result = vsprintf(s, format, ap);
   va_end(ap);
 
+  StartLAPICTimer();
+  console->PutString(s);
+  auto elapsed = LAPICTimerElapsed();
+  StopLAPICTimer();
+
+  sprintf(s, "[%9d]", elapsed);
   console->PutString(s);
   return result;
 }
@@ -174,7 +180,7 @@ extern "C" void KernelMainNewStack(
   InitializeLAPICTimer();
 
   DrawDesktop(*bgwriter);
-  console->SetWriter(bgwriter);
+  console->SetWindow(bgwindow);
 
   auto mouse_window = std::make_shared<Window>(
     kMouseCursorWidth, kMouseCursorHeight, frame_buffer_config.pixel_format);
