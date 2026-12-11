@@ -2,6 +2,8 @@
 #include <cstdint>
 #include <array>
 #include "x86_descriptor.hpp"
+#include <deque>
+#include "message.hpp"
 
 class InterruptVector {
     public:
@@ -62,3 +64,4 @@ __attribute__((no_caller_saved_registers))
 void NotifyEndOfInterrupt();
 
 extern std::array<InterruptDescriptor, 256> idt;
+void InitializeInterrupt(std::deque<Message>* msg_queue);

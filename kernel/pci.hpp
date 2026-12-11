@@ -112,3 +112,5 @@ Error ConfigureMSIFixedDestination(
     MSITriggerMode trigger_mode, MSIDeliveryMode delivery_mode,
     uint8_t vector, unsigned int num_vector_exponent);
 }  // namespace pci
+
+void InitializePCI();

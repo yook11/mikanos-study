@@ -1,5 +1,6 @@
 #include "console.hpp"
 #include <cstring>
+#include <new>
 #include "font.hpp"
 #include "layer.hpp"
 
@@ -79,4 +80,17 @@ void Console::SetLayerID(unsigned int layer_id) {
 
 unsigned int Console::LayerID() const {
     return layer_id_;
+}
+
+Console* console;
+
+namespace {
+    char console_buf[sizeof(Console)];
+}
+
+void InitializeConsole() {
+    console = new(console_buf) Console{
+        kDesktopFGColor, kDesktopBGColor
+    };
+    console->SetWriter(screen_writer);
 }
