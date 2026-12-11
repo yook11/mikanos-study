@@ -38,11 +38,14 @@ class Layer {
 
         /** @brief writer に現在設定されているウィンドウの内容を描画する。 */
         void DrawTo(FrameBuffer& screen, const Rectangle<int>& area) const;
+        Layer& SetDraggable(bool draggable);
+        bool IsDraggable() const;
 
     private:
         unsigned int id_;
-        Vector2D<int> pos_;
-        std::shared_ptr<Window> window_;
+        Vector2D<int> pos_{};
+        std::shared_ptr<Window> window_{};
+        bool draggable_{false};
 };
 
 /** @brief LayerManager は複数のレイヤーを管理する。 */
