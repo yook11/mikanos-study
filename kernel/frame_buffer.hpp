@@ -14,6 +14,7 @@ class FrameBuffer {
 
         FrameBufferWriter& Writer() { return *writer_; }
         void Move(Vector2D<int> dst_pos, const Rectangle<int>& src);
+        const FrameBufferConfig& Config() const;
 
     private:
         FrameBufferConfig config_{};
