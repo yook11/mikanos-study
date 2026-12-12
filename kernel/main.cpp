@@ -22,6 +22,7 @@
 #include "layer.hpp"
 #include "font.hpp"
 #include "message.hpp"
+#include "timer.hpp"
 
 void operator delete(void* obj) noexcept {
 }
@@ -35,6 +36,7 @@ int printk(const char* format, ...) {
   result = vsprintf(s, format, ap);
   va_end(ap);
 
+  console->PutString(s);
   return result;
 }
 
@@ -85,6 +87,9 @@ extern "C" void KernelMainNewStack(
   InitializeMouse();
   layer_manager->Draw({{0, 0}, ScreenSize()});
 
+  // 5 LAPIC タイマーを周期モードで動かし、割り込みを起こし始める
+  InitializeLAPICTimer();
+
   printk("memory_map: %p\n", &memory_map);
   for (uintptr_t iter = reinterpret_cast<uintptr_t>(memory_map.buffer);
        iter < reinterpret_cast<uintptr_t>(memory_map.buffer) + memory_map.map_size;
@@ -100,23 +105,25 @@ extern "C" void KernelMainNewStack(
     }
   }
 
-  // 5 割り込みとキューを用意してから xHC を動かす
+  // 6 割り込みとキューを用意してから xHC を動かす
   InitializePCI();
   usb::xhci::Initialize();
 
   char str[128];
-  unsigned int count = 0;
 
   while (true) {
-    ++count;
-    sprintf(str, "%010u", count);
+    __asm__("cli");
+    const auto tick = timer_manager->CurrentTick();
+    __asm__("sti");
+
+    sprintf(str, "%010lu", tick);
     FillRectangle(*main_window->Writer(), {24, 28}, {8 * 10, 16}, {0xc6, 0xc6, 0xc6});
     WriteString(*main_window->Writer(), {24, 28}, str, {0, 0, 0});
     layer_manager->Draw(main_window_layer_id);
 
     __asm__("cli");
     if (main_queue->empty()) {
-      __asm__("sti");
+      __asm__("sti\n\thlt");
       continue;
     }
 
@@ -127,6 +134,9 @@ extern "C" void KernelMainNewStack(
     switch (msg.type) {
       case Message::kInterruptXHCI:
         usb::xhci::ProcessEvents();
+        break;
+      case Message::kInterruptLAPICTimer:
+        printk("Timer interrupt\n");
         break;
       default:
         Log(kError, "Unknown message type: %d\n", msg.type);

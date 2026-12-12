@@ -4,6 +4,7 @@
 #include "message.hpp"
 #include "segment.hpp"
 #include "asmfunc.h"
+#include "timer.hpp"
 
 namespace {
     std::deque<Message>* msg_queue;
@@ -11,6 +12,12 @@ namespace {
     __attribute__((interrupt))
     void IntHandlerXHCI(InterruptFrame* frame) {
         msg_queue->push_back(Message{Message::kInterruptXHCI});
+        NotifyEndOfInterrupt();
+    }
+
+    __attribute__ ((interrupt))
+    void IntHandlerLAPICTimer(InterruptFrame* frame) {
+        LAPICTimerOnInterrupt();
         NotifyEndOfInterrupt();
     }
 }
@@ -35,7 +42,13 @@ void SetIDTEntry(InterruptDescriptor& desc,
 
 void InitializeInterrupt(std::deque<Message>* msg_queue) {
     ::msg_queue = msg_queue;
-    SetIDTEntry(idt[InterruptVector::kXHCI], MakeIDTAttr(DescriptorType::kInterruptGate, 0),
-    reinterpret_cast<uint64_t>(IntHandlerXHCI), kKernelCS);
+    SetIDTEntry(idt[InterruptVector::kXHCI], 
+                MakeIDTAttr(DescriptorType::kInterruptGate, 0),
+                reinterpret_cast<uint64_t>(IntHandlerXHCI),
+                kKernelCS);
+    SetIDTEntry(idt[InterruptVector::kLAPICTimer],
+                MakeIDTAttr(DescriptorType::kInterruptGate, 0),
+                reinterpret_cast<uint64_t>(IntHandlerLAPICTimer),
+                kKernelCS);
     LoadIDT(sizeof(idt) - 1, reinterpret_cast<uintptr_t>(&idt[0]));
 }

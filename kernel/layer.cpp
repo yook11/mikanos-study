@@ -86,7 +86,13 @@ void LayerManager::Move(unsigned int id, Vector2D<int> new_pos) {
 }
 
 void LayerManager::MoveRelative(unsigned int id, Vector2D<int> pos_diff) {
-    FindLayer(id)->MoveRelative(pos_diff);
+    auto layer = FindLayer(id);
+    const auto window_size = layer->GetWindow()->Size();
+    const auto old_pos = layer->GetPosition();
+    layer->MoveRelative(pos_diff);
+    // 元の場所を下のレイヤーで描き直してから、新しい場所に描く
+    Draw({old_pos, window_size});
+    Draw(id);
 }
 
 void LayerManager::Draw(const Rectangle<int> area) const {
