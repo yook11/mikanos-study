@@ -11,6 +11,7 @@
 #include <Library/BaseMemoryLib.h>
 #include  <Protocol/DiskIo2.h>
 #include  <Protocol/BlockIo.h>
+#include  <Guid/Acpi.h>  
 
 // #@@range_begin(struct_memory_map)
 struct MemoryMap {
@@ -365,10 +366,20 @@ EFI_STATUS EFIAPI UefiMain(
       Halt();
   }
 
-  typedef void EntryPointType(const struct FrameBufferConfig*,
-                              const struct MemoryMap*);
-  EntryPointType* entry_point = (EntryPointType*)entry_addr;
-  entry_point(&config, &memmap);
+  VOID* acpi_table = NULL;
+  for (UINTN i = 0; i < system_table->NumberOfTableEntries; ++i) {
+    if (CompareGuid(&gEfiAcpiTableGuid, 
+                    &system_table->ConfigurationTable[i].VendorGuid)) {
+      acpi_table = system_table->ConfigurationTable[i].VendorTable;
+      break;
+    }
+
+    typedef void EntryPointType(const struct FrameBufferConfig*,
+                                const struct MemoryMap*,
+                                const VOID*);
+    EntryPointType* entry_point = (EntryPointType*)entry_addr;
+    entry_point(&config, &memmap, acpi_table);
+  }
 
   Print(L"All done\n");
 
