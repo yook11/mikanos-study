@@ -373,13 +373,13 @@ EFI_STATUS EFIAPI UefiMain(
       acpi_table = system_table->ConfigurationTable[i].VendorTable;
       break;
     }
-
-    typedef void EntryPointType(const struct FrameBufferConfig*,
-                                const struct MemoryMap*,
-                                const VOID*);
-    EntryPointType* entry_point = (EntryPointType*)entry_addr;
-    entry_point(&config, &memmap, acpi_table);
   }
+
+  typedef void EntryPointType(const struct FrameBufferConfig*,
+                              const struct MemoryMap*,
+                              const VOID*);
+  EntryPointType* entry_point = (EntryPointType*)entry_addr;
+  entry_point(&config, &memmap, acpi_table);
 
   Print(L"All done\n");
 

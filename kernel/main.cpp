@@ -23,6 +23,7 @@
 #include "font.hpp"
 #include "message.hpp"
 #include "timer.hpp"
+#include "acpi.hpp"
 
 void operator delete(void* obj) noexcept {
 }

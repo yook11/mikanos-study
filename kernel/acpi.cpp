@@ -24,6 +24,8 @@ uint8_t SumBytes<uint8_t>(const uint8_t* data, size_t bytes) {
 
 namespace acpi {
 
+const FADT* fadt;
+
 bool RSDP::IsVaild() const {
     if (strncmp(this->signature, "RSD PTR ", 8) != 0) {
         Log(kDebug, "Invaild signature: %.8s\n", this->signature);
@@ -49,6 +51,48 @@ void Initialize(const RSDP& rsdp) {
         Log(kError, "RSDP is not vaild\n");
         exit(1);
     }
+
+    const XSDT& xsdt = *reinterpret_cast<const XSDT*>(rsdp.xsdt_address);
+    if (!xsdt.header.IsVaild("XSDT")) {
+        Log(kError, "XSDT is not vaild\n");
+        exit(1);
+    }
+
+    fadt = nullptr;
+
+    for (size_t i = 0; i < xsdt.Count(); ++i) {
+        const auto& entry = xsdt[i];
+        if (entry.IsVaild("FACP")) { //FACP is the signature of FADT
+            fadt = reinterpret_cast<const FADT*>(&entry);
+            break;
+        }
+    }
+
+    if (fadt == nullptr) {
+        Log(kError, "FADT is not found\n");
+        exit(1);
+    }
+}
+
+bool DescriptionHeader::IsVaild(const char* expected_signature) const {
+    if (strncmp(this->signature, expected_signature, 4) != 0) {
+        Log(kDebug, "invaild signature: %.4s\n", this->signature);
+        return false;
+    }
+    if (auto sum = SumBytes(this, this->length); sum != 0) {
+        Log(kDebug, "sum of %u bytes must be 0: %d\n", this->length, sum);
+        return false;
+    }
+    return true;
+}
+
+const DescriptionHeader& XSDT::operator[](size_t i) const {
+    auto entries = reinterpret_cast<const uint64_t*>(&this->header + 1);
+    return *reinterpret_cast<const DescriptionHeader*>(entries[i]);
+}
+
+size_t XSDT::Count() const {
+    return (this->header.length - sizeof(DescriptionHeader)) / sizeof(uint64_t);
 }
 
 } // namespace acpi
