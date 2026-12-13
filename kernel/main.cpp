@@ -24,6 +24,7 @@
 #include "message.hpp"
 #include "timer.hpp"
 #include "acpi.hpp"
+#include "keyboard.hpp"
 
 void operator delete(void* obj) noexcept {
 }
@@ -115,6 +116,8 @@ extern "C" void KernelMainNewStack(
   InitializePCI();
   usb::xhci::Initialize();
 
+  InitializeKeyboard(*main_queue);
+
   char str[128];
 
   while (true) {
@@ -151,6 +154,11 @@ extern "C" void KernelMainNewStack(
           timer_manager->AddTimer(Timer(
             msg.arg.timer.timeout + 100, msg.arg.timer.value + 1
           ));
+        }
+        break;
+      case Message::kKeyPush:
+        if (msg.arg.keyboard.ascii != 0) {
+          printk("%c", msg.arg.keyboard.ascii);
         }
         break;
       default:
