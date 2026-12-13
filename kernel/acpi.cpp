@@ -108,7 +108,7 @@ void WaitMilliseconds(unsigned long msec) {
     }
 
     if (end < start) { // overflow
-        while (IoIn32(fadt->pm_tmr_blk) >- start);
+        while (IoIn32(fadt->pm_tmr_blk) >= start);
     }
     while (IoIn32(fadt->pm_tmr_blk) < end);
 }
