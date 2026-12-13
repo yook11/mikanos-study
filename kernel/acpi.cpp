@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include "acpi.hpp"
 #include <cstring>
+#include "asmfunc.h"
+#include "timer.hpp"
 
 namespace {
 
@@ -25,6 +27,8 @@ uint8_t SumBytes<uint8_t>(const uint8_t* data, size_t bytes) {
 namespace acpi {
 
 const FADT* fadt;
+
+const int kPMTimerFreq = 3579545;
 
 bool RSDP::IsVaild() const {
     if (strncmp(this->signature, "RSD PTR ", 8) != 0) {
@@ -93,6 +97,20 @@ const DescriptionHeader& XSDT::operator[](size_t i) const {
 
 size_t XSDT::Count() const {
     return (this->header.length - sizeof(DescriptionHeader)) / sizeof(uint64_t);
+}
+
+void WaitMilliseconds(unsigned long msec) {
+    const bool pm_timer_32 = (fadt->flags >> 8) & 1;
+    const uint32_t start = IoIn32(fadt->pm_tmr_blk);
+    uint32_t end = start + kPMTimerFreq * msec / 1000;
+    if (!pm_timer_32) {
+        end &= 0x00ffffffu;
+    }
+
+    if (end < start) { // overflow
+        while (IoIn32(fadt->pm_tmr_blk) >- start);
+    }
+    while (IoIn32(fadt->pm_tmr_blk) < end);
 }
 
 } // namespace acpi

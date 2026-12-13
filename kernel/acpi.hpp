@@ -53,5 +53,6 @@ struct FADT {
 } __attribute__((packed));
 
 extern const FADT* fadt;
+void WaitMilliseconds(unsigned long mesc);
 
 } // namespace acpi
