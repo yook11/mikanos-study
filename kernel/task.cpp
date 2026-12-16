@@ -52,7 +52,23 @@ Task& Task::Sleep() {
 Task& Task::Wakeup() {
     task_manager->Wakeup(this);
     return *this;
+}   
+
+void Task::SendMessage(const Message& msg) {
+    msgs_.push_back(msg);
+    Wakeup();
 }
+
+std::optional<Message> Task::ReceiveMessage() {
+    if (msgs_.empty()) {
+        return std::nullopt;
+    }
+
+    auto m = msgs_.front();
+    msgs_.pop_front();
+    return m;
+}
+
 
 TaskManager::TaskManager() {
     // main関数を実行しているコンテキストに対応したタスクを追加する。
@@ -119,6 +135,21 @@ Error TaskManager::Wakeup(uint64_t id) {
     }
 
     Wakeup(it->get());
+    return MAKE_ERROR(Error::kSuccess);
+}
+
+Task& TaskManager::CurrentTask() {
+    return *running_.front();
+}
+
+Error TaskManager::SendMessage(uint64_t id, const Message& msg) {
+    auto it = std::find_if(tasks_.begin(), tasks_.end(),
+                           [id](const auto& t){ return t->ID() == id; });
+    if (it == tasks_.end()) {
+        return MAKE_ERROR(Error::kNoSuchTask);
+    }
+
+    (*it)->SendMessage(msg);
     return MAKE_ERROR(Error::kSuccess);
 }
 
