@@ -172,7 +172,17 @@ Layer* LayerManager::FindLayerByPosition(Vector2D<int> pos, unsigned int exclude
     return *it;
 }
 
+int LayerManager::GetHeight(unsigned int id) {
+    for (int h = 0; h < layer_stack_.size(); ++h) {
+        if (layer_stack_[h]->ID() == id) {
+            return h;
+        }
+    }
+    return -1;
+}
+
 LayerManager* layer_manager;
+ActiveLayer* active_layer;
 
 void InitializeLayer() {
     auto bgwindow = std::make_shared<Window>(
@@ -205,4 +215,48 @@ void InitializeLayer() {
 
     layer_manager->UpDown(bglayer_id, 0);
     layer_manager->UpDown(console->LayerID(), 1);
+
+    active_layer = new ActiveLayer{*layer_manager};
+}
+
+ActiveLayer::ActiveLayer(LayerManager& manager) : manager_{manager} {}
+
+void ActiveLayer::SetMouseLayer(unsigned int mouse_layer) {
+    mouse_layer_ = mouse_layer;
+}
+
+void ActiveLayer::Activate(unsigned int layer_id) {
+    if (active_layer_ == layer_id) {
+        return;
+    }
+
+    if (active_layer_ > 0) {
+        Layer* layer = manager_.FindLayer(active_layer_);
+        layer->GetWindow()->Deactivate();
+        manager_.Draw(active_layer_);
+    }
+
+    active_layer_ = layer_id;
+    if (active_layer_ > 0) {
+        Layer* layer = manager_.FindLayer(active_layer_);
+        layer->GetWindow()->Activate();
+        manager_.UpDown(active_layer_, manager_.GetHeight(mouse_layer_) - 1);
+        manager_.Draw(active_layer_);
+    }
+}
+
+void ProcessLayerMessage(const Message& msg) {
+    const auto& arg = msg.arg.layer;
+    switch (arg.op) {
+        case LayerOperation::Move:
+            layer_manager->Move(arg.layer_id, {arg.x, arg.y});
+            break;
+        case LayerOperation::MoveRelative:
+            layer_manager->MoveRelative(arg.layer_id, {arg.x, arg.y});
+            break;
+        case LayerOperation::Draw:
+            layer_manager->Draw(arg.layer_id);
+            break;
+    }
+
 }

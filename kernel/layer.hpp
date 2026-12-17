@@ -11,6 +11,7 @@
 #include <memory>
 #include "window.hpp"
 #include "frame_buffer.hpp"
+#include "message.hpp"
 
 
 /** @brief Layer は 1 つの層を表す。
@@ -78,6 +79,8 @@ class LayerManager {
         void Hide(unsigned int id);
 
         Layer* FindLayerByPosition(Vector2D<int> pos, unsigned int exclude_id) const;
+        Layer* FindLayer(unsigned int id);
+        int GetHeight(unsigned int id);
 
     private:
         FrameBuffer* screen_{nullptr};
@@ -85,9 +88,22 @@ class LayerManager {
         std::vector<std::unique_ptr<Layer>> layers_{};
         std::vector<Layer*> layer_stack_{};
         unsigned int latest_id_{0};
-
-        Layer* FindLayer(unsigned int id);
 };
 
+class ActiveLayer {
+    public:
+        ActiveLayer(LayerManager& manager);
+        void SetMouseLayer(unsigned int mouse_layer);
+        void Activate(unsigned int layer_id);
+        unsigned int GetActive() const { return active_layer_; }
+    
+    private:
+        LayerManager& manager_;
+        unsigned int active_layer_{0};
+        unsigned int mouse_layer_{0};
+};
+
+extern ActiveLayer* active_layer;
 extern LayerManager* layer_manager;
 void InitializeLayer();
+void ProcessLayerMessage(const Message& msg);

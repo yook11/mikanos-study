@@ -6,7 +6,50 @@
 #include "font.hpp"
 
 namespace {
-}
+    const int kCloseButtonWidth = 16;
+    const int kCloseButtonHeight = 14;
+    const char close_button[kCloseButtonHeight][kCloseButtonWidth + 1] = {
+        "...............@",
+        ".:::::::::::::$@",
+        ".:::::::::::::$@",
+        ".:::@@::::@@::$@",
+        ".::::@@::@@:::$@",
+        ".:::::@@@@::::$@",
+        ".::::::@@:::::$@",
+        ".:::::@@@@::::$@",
+        ".::::@@::@@:::$@",
+        ".:::@@::::@@::$@",
+        ".:::::::::::::$@",
+        ".:::::::::::::$@",
+        ".$$$$$$$$$$$$$$@",
+        "@@@@@@@@@@@@@@@@",
+    };
+
+    void DrawWindowTitle(PixelWriter& writer, const char* title, bool active) {
+        const auto win_w = writer.Width();
+        uint32_t bgcolor = 0x848484;
+        if (active) {
+            bgcolor = 0x000084;
+        }
+
+        FillRectangle(writer, {3, 3}, {win_w - 6, 18}, ToColor(bgcolor));
+        WriteString(writer, {24, 4}, title, ToColor(0xffffff));
+
+        for (int y = 0; y < kCloseButtonHeight; ++y) {
+            for (int x = 0; x < kCloseButtonWidth; ++x) {
+                PixelColor c = ToColor(0xffffff);
+                if (close_button[y][x] == '@') {
+                    c = ToColor(0x000000);
+                } else if (close_button[y][x] == '$') {
+                    c = ToColor(0x848484);
+                } else if (close_button[y][x] == ':') {
+                    c = ToColor(0xc6c6c6);
+                }
+                writer.Write({win_w - 5 - kCloseButtonWidth + x, 5 + y}, c);
+            }
+        }
+    }
+} // namespace
 
 Window::Window(int width, int height, PixelFormat shadow_format) : width_{width}, height_{height} {
     data_.resize(height);
@@ -85,25 +128,24 @@ void Window::Move(Vector2D<int> dst_pos, const Rectangle<int>& src) {
     shadow_buffer_.Move(dst_pos, src);
 }
 
-namespace {
-    const int kCloseButtonWidth = 16;
-    const int kCloseButtonHeight = 14;
-    const char close_button[kCloseButtonHeight][kCloseButtonWidth + 1] = {
-        "...............@",
-        ".:::::::::::::$@",
-        ".:::::::::::::$@",
-        ".:::@@::::@@::$@",
-        ".::::@@::@@:::$@",
-        ".:::::@@@@::::$@",
-        ".::::::@@:::::$@",
-        ".:::::@@@@::::$@",
-        ".::::@@::@@:::$@",
-        ".:::@@::::@@::$@",
-        ".:::::::::::::$@",
-        ".:::::::::::::$@",
-        ".$$$$$$$$$$$$$$@",
-        "@@@@@@@@@@@@@@@@",
-    };
+
+ToplevelWindow::ToplevelWindow(int width, int height, PixelFormat shadow_format,const std::string& title)
+        : Window{width, height, shadow_format}, title_{title} {
+    DrawWindow(*Writer(), title_.c_str());
+}
+
+void ToplevelWindow::Activate() {
+    Window::Activate();
+    DrawWindowTitle(*Writer(), title_.c_str(), true);
+}
+
+void ToplevelWindow::Deactivate() {
+    Window::Deactivate();
+    DrawWindowTitle(*Writer(), title_.c_str(), false);
+}
+
+Vector2D<int> ToplevelWindow::InnerSize() const {
+    return Size() - kTopLeftMargin - kBottomRightMargin;
 }
 
 void DrawWindow(PixelWriter& writer, const char* title) {
