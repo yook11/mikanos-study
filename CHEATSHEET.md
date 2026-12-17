@@ -149,6 +149,63 @@ xxd -s 1040 -l 16 kernel/hankaku.bin
 cd ~/workspace/mikanos/kernel && make -n -W graphics.hpp
 ```
 
+## OS が再起動し続けるとき（トリプルフォルトの調べ方）
+
+例外の処理中にさらに例外が起きると、CPU がリセットされて再起動する。
+QEMU にログを取らせて、最初に起きた例外の場所を探す。
+
+### 1. ログを取りながら起動する
+
+```bash
+QEMU_OPTS="-d int,cpu_reset -no-reboot -D qemu.log" ~/osbook/devenv/run_qemu.sh ~/edk2/Build/MikanLoaderX64/DEBUG_CLANG38/X64/Loader.efi ~/workspace/mikanos/kernel/kernel.elf
+```
+
+- `-d int`：割り込み・例外のたびにレジスタの中身を書く
+- `-d cpu_reset`：CPU がリセットされたことを書く
+- `-no-reboot`：再起動せずに止まる（画面も最後の状態で残る）
+- `-D qemu.log`：ログをファイルに書く（大量に出る）
+
+`run_image.sh` が `$QEMU_OPTS` をそのまま qemu に渡すので、前に付けるだけでよい。
+
+### 2. 最初の例外を探す
+
+```bash
+grep -n "check_exception\|Triple" qemu.log
+```
+
+最初の `check_exception` の少し上にある `v=0d ... IP=...` と `RIP=...` を見る。
+
+```
+v=0d e=0000 ... IP=0008:0000000000111d55
+RIP=0000000000111d55
+RCX=c6c6c6c6c6c6c6c6     ← ピクセル色がポインタとして使われている、など
+```
+
+`check_exception old: 0xd new 0xd` → `old: 0x8 new 0xd` → `Triple fault` と続いたら、最初の1回が本当の原因。
+
+| `v=` | 例外 |
+|---|---|
+| `0d` | 一般保護例外（#GP）。おかしなアドレスへのアクセスなど |
+| `0e` | ページフォルト（#PF）。`CR2` に触ろうとしたアドレスが入る |
+| `06` | 不正命令（#UD） |
+| `08` | ダブルフォルト（例外処理中の例外） |
+
+### 3. RIP からソースの行を調べる
+
+```bash
+llvm-addr2line -f -C -i -e ~/workspace/mikanos/kernel/kernel.elf 0x111d55
+```
+
+`-i` を付けると、インライン展開された呼び出し元も出る（例：`Window::Write` ← `InnerAreaWriter::Write`）。
+
+### 4. 落ちた命令のまわりを見る
+
+```bash
+llvm-objdump -d -C --no-show-raw-insn --start-address=0x111d40 --stop-address=0x111d60 ~/workspace/mikanos/kernel/kernel.elf
+```
+
+どのレジスタをアドレスとして使って落ちたかを、ログのレジスタの値と照らし合わせる。
+
 ## よくあるエラー
 
 | エラー | 原因 |
@@ -156,3 +213,6 @@ cd ~/workspace/mikanos/kernel && make -n -W graphics.hpp
 | `'cstdint' file not found` | `buildenv.sh` を読み込んでいない |
 | `ld.lld: error: undefined symbol: ○○` | ○○ の入った .o が Makefile の `OBJS` にない、または .hpp と .cpp で引数が違う |
 | `implicit declaration of function '○○'`（ローダー） | ○○ を宣言しているヘッダの `#include` がない |
+| `undefined symbol: close`（`lseek` `read` `write` `fstat` `isatty` も） | newlib がファイル操作の関数を要求している。`newlib_support.c` に失敗を返すだけの関数を書く |
+| `incomplete type "std::string"` | `#include <string>` がない（前方宣言だけ見えている） |
+| 再起動し続ける | 上の「トリプルフォルトの調べ方」 |
