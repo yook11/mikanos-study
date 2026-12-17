@@ -5,12 +5,23 @@
 #include "segment.hpp"
 #include "error.hpp"
 #include "logger.hpp"
+# include <algorithm>
 
 alignas(16) TaskContext task_b_ctx, task_a_ctx;   // 実体はここだけ
 
 namespace {
     TaskContext* current_task;
-}
+
+    template <class T, class U>
+    void Erase(T& c, const U& value) {
+        auto it = std::remove(c.begin(), c.end(), value);
+        c.erase(it, c.end());
+    }
+
+    void TaskIdle(uint64_t task_id, int64_t data) {
+        while (true) __asm__("hlt");
+    }
+} // namespace
 
 TaskManager* task_manager;
 Task::Task(uint64_t id) : id_{id} {}
@@ -50,7 +61,7 @@ Task& Task::Sleep() {
 }
 
 Task& Task::Wakeup() {
-    task_manager->Wakeup(this);
+    task_manager->Wakeup(this, level_);
     return *this;
 }   
 
@@ -69,10 +80,28 @@ std::optional<Message> Task::ReceiveMessage() {
     return m;
 }
 
+bool Task::Running() {
+    return running_;
+}
+
+unsigned int Task::Level() {
+    return level_;
+}
 
 TaskManager::TaskManager() {
     // main関数を実行しているコンテキストに対応したタスクを追加する。
-    running_.push_back(&NewTask());
+    Task& task = NewTask()
+        .SetLevel(current_level_)
+        .SetRunning(true);
+    running_[current_level_].push_back(&task);
+
+    // スリープしないアイドルタスクを追加する
+    // これがあるおかげでランキューが空の場合の特別なコードがいらない
+    Task& idle = NewTask()
+        .InitContext(TaskIdle, 0)
+        .SetLevel(0)
+        .SetRunning(true);
+    running_[0].push_back(&idle);
 }
 
 Task& TaskManager::NewTask() {
@@ -81,39 +110,69 @@ Task& TaskManager::NewTask() {
 }
 
 void TaskManager::SwitchTask(bool current_sleep) {
-    Task* current_task = running_.front();
-    running_.pop_front();
+    auto& level_queue = running_[current_level_];
+    Task* current_task = level_queue.front();
+    
+    level_queue.pop_front();
     if (!current_sleep) {
-        running_.push_back(current_task);
+        level_queue.push_back(current_task);
     }
-    Task* next_task = running_.front();
+    if (level_queue.empty()) {
+        level_changed_ = true;
+    }
+    
+    if (level_changed_) {
+        level_changed_ = false;
+        for (int lv = kMaxLevel; lv >= 0; --lv) {
+            if (!running_[lv].empty()) {
+                current_level_ = lv;
+                break;
+            }
+        }
+    }
+
+    Task* next_task = running_[current_level_].front();
 
     SwitchContext(&next_task->Context(), &current_task->Context());
 }
 
 void TaskManager::Sleep(Task* task) {
-    auto it = std::find(running_.begin(), running_.end(), task);
+    // タスクがすでにスリープ状態なら何もしない
+    if (!task->Running()) {
+        return;
+    }
 
-    // 現在実行中のタスクの場合は、タスクを切り替えてからスリープさせる
-    if (it == running_.begin()) {
+    task->SetRunning(false);
+
+    // ランキューの先頭がスリープしたいタスクだった時は、処理中を表すのでタスクの切り替えが必要
+    if (task == running_[current_level_].front()) {
         SwitchTask(true);
         return;
     }
-
-    // タスクが見つからないときは何もしない
-    if (it == running_.end()) {
-        return;
-    }
     // 先頭以外にタスクがあるときはそのまま running_ から取り除く
-    running_.erase(it);
+    
+    Erase(running_[task->Level()], task);
 }
 
-void TaskManager::Wakeup(Task* task) {
-    auto it = std::find(running_.begin(), running_.end(), task);
-    // taskがすでに存在していた時はプッシュしない
-    if (it == running_.end()) {
-        running_.push_back(task);
+void TaskManager::Wakeup(Task* task, int level) {
+    if (task->Running()) {
+        ChangeLevelRunning(task, level);
+        return;
     }
+
+    if (level < 0) {
+        level = task->Level();
+    }
+    
+    task->SetLevel(level);
+    task->SetRunning(true);
+
+    running_[level].push_back(task);
+    // 次回のタスク切り替え時にcurrent+level_を更新するか判断したい
+    if (level > current_level_) {
+        level_changed_ = true;
+    }
+    return;
 }
 
 Error TaskManager::Sleep(uint64_t id) {
@@ -127,19 +186,19 @@ Error TaskManager::Sleep(uint64_t id) {
     return MAKE_ERROR(Error::kSuccess);
 }
 
-Error TaskManager::Wakeup(uint64_t id) {
+Error TaskManager::Wakeup(uint64_t id, int level) {
     auto it = std::find_if(tasks_.begin(), tasks_.end(),
                            [id](const auto& t){ return t->ID() == id; });
     if (it == tasks_.end()) {
         return MAKE_ERROR(Error::kNoSuchTask);
     }
 
-    Wakeup(it->get());
+    Wakeup(it->get(), level);
     return MAKE_ERROR(Error::kSuccess);
 }
 
 Task& TaskManager::CurrentTask() {
-    return *running_.front();
+    return *running_[current_level_].front();
 }
 
 Error TaskManager::SendMessage(uint64_t id, const Message& msg) {
@@ -151,6 +210,38 @@ Error TaskManager::SendMessage(uint64_t id, const Message& msg) {
 
     (*it)->SendMessage(msg);
     return MAKE_ERROR(Error::kSuccess);
+}
+
+void TaskManager::ChangeLevelRunning(Task* task, int level) {
+    if (level < 0 || level == task->Level()) {
+        return;
+    }
+
+    // タスクが実行中でないとき
+    if (task != running_[current_level_].front()) {
+        // change level of other task
+        // 元のレベルからタスクを取り除いて、指定したレベルに入れる
+        Erase(running_[task->Level()], task);
+        running_[level].push_back(task);
+        task->SetLevel(level);
+        // levelを変更する予約をする
+        if (level > current_level_) {
+            level_changed_ = true;
+        }
+        return;
+    }
+
+    // change level myself タスクが実行中だった場合
+    // まずlevelを移してからいま実行中のレベルも指定したものに変更する
+    running_[current_level_].pop_front();
+    running_[level].push_front(task);
+    task->SetLevel(level);
+    if (level >= current_level_) {
+        current_level_ = level;
+    } else {
+        current_level_ = level;
+        level_changed_ = true;
+    }
 }
 
 void InitializeTask() {
