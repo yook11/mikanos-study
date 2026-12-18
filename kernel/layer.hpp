@@ -63,6 +63,7 @@ class LayerManager {
         /** @brief 現在表示状態にあるレイヤーを描画する。 */
         void Draw(const Rectangle<int> area) const;
         void Draw(unsigned int id) const;
+        void Draw(unsigned int id, Rectangle<int> area) const;
         /** @brief レイヤーの位置情報を指定された絶対座標へと更新する。再描画はしない。 */
         void Move(unsigned int id, Vector2D<int> new_pos);
         /** @brief レイヤーの位置情報を指定された相対座標へと更新する。再描画はしない。 */
@@ -107,3 +108,16 @@ extern ActiveLayer* active_layer;
 extern LayerManager* layer_manager;
 void InitializeLayer();
 void ProcessLayerMessage(const Message& msg);
+
+constexpr Message MakeLayerMessage(
+        uint64_t task_id, unsigned int layer_id,
+        LayerOperation op, const Rectangle<int>& area) {
+    Message msg{Message::kLayer, task_id};
+    msg.arg.layer.layer_id = layer_id;
+    msg.arg.layer.op = op;
+    msg.arg.layer.x = area.pos.x;
+    msg.arg.layer.y = area.pos.y;
+    msg.arg.layer.w = area.size.x;
+    msg.arg.layer.h = area.size.y;
+    return msg;
+}
