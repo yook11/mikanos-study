@@ -1,6 +1,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <array>
+#include <deque>
 #include "window.hpp"
 
 class Terminal {
@@ -12,6 +14,7 @@ class Terminal {
         unsigned int LayerID() const { return layer_id_; }
         Rectangle<int> BlinkCursor();
         Rectangle<int> InputKey(uint8_t modifier, uint8_t keycode, char ascii);
+        void Print(const char* s);
     
     private:
         std::shared_ptr<ToplevelWindow> window_;
@@ -25,6 +28,11 @@ class Terminal {
         int linebuf_index_{0};
         std::array<char, kLineMax> linebuf_{};
         void Scroll();
+        void ExecuteLine();
+
+        std::deque<std::array<char, kLineMax>> cmd_history_{};
+        int cmd_history_index_{-1};
+        Rectangle<int> HistoryUpDown(int direction);
 };
 
 void TaskTerminal(uint64_t task_id, int64_t data);
