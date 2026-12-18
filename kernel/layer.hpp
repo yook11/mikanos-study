@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <map>
 #include "window.hpp"
 #include "frame_buffer.hpp"
 #include "message.hpp"
@@ -106,6 +107,7 @@ class ActiveLayer {
 
 extern ActiveLayer* active_layer;
 extern LayerManager* layer_manager;
+extern std::map<unsigned int, uint64_t>* layer_task_map;
 void InitializeLayer();
 void ProcessLayerMessage(const Message& msg);
 

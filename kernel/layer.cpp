@@ -191,6 +191,7 @@ int LayerManager::GetHeight(unsigned int id) {
 
 LayerManager* layer_manager;
 ActiveLayer* active_layer;
+std::map<unsigned int, uint64_t>* layer_task_map;
 
 void InitializeLayer() {
     auto bgwindow = std::make_shared<Window>(
@@ -225,6 +226,7 @@ void InitializeLayer() {
     layer_manager->UpDown(console->LayerID(), 1);
 
     active_layer = new ActiveLayer{*layer_manager};
+    layer_task_map = new std::map<unsigned int, uint64_t>;
 }
 
 ActiveLayer::ActiveLayer(LayerManager& manager) : manager_{manager} {}
