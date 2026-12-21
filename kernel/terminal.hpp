@@ -30,7 +30,7 @@ class Terminal {
         int linebuf_index_{0};
         std::array<char, kLineMax> linebuf_{};
         void Scroll();
-        void ExcuteFile(const fat::DirectoryEntry& file_entry);
+        void ExecuteFile(const fat::DirectoryEntry& file_entry, char* command, char* first_arg);
         void ExecuteLine();
 
         std::deque<std::array<char, kLineMax>> cmd_history_{};
