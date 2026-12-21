@@ -4,6 +4,7 @@
 #include <array>
 #include <deque>
 #include "window.hpp"
+#include "fat.hpp"
 
 class Terminal {
     public:
@@ -14,6 +15,7 @@ class Terminal {
         unsigned int LayerID() const { return layer_id_; }
         Rectangle<int> BlinkCursor();
         Rectangle<int> InputKey(uint8_t modifier, uint8_t keycode, char ascii);
+        void Print(char c);
         void Print(const char* s);
     
     private:
@@ -28,6 +30,7 @@ class Terminal {
         int linebuf_index_{0};
         std::array<char, kLineMax> linebuf_{};
         void Scroll();
+        void ExcuteFile(const fat::DirectoryEntry& file_entry);
         void ExecuteLine();
 
         std::deque<std::array<char, kLineMax>> cmd_history_{};

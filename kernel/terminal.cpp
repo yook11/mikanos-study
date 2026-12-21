@@ -6,10 +6,9 @@
 #include "graphics.hpp"
 #include "font.hpp"
 #include "pci.hpp"
+#include "fat.hpp"
 
-void Terminal::Print(const char* s) {
-    DrawCursor(false);
-
+void Terminal::Print(char c) {
     auto newline = [this]() {
         cursor_.x = 0;
         if (cursor_.y < kRows - 1) {
@@ -19,17 +18,23 @@ void Terminal::Print(const char* s) {
         }
     };
 
-    while (*s) {
-        if (*s == '\n') {
+    if (c == '\n') {
+        newline();
+    } else {
+        WriteAscii(*window_->Writer(), CalcCursorPos(), c, {255, 255, 255});
+        if (cursor_.x == kCoulumns - 1) {
             newline();
         } else {
-            WriteAscii(*window_->Writer(), CalcCursorPos(), *s, {255, 255, 255});
-            if (cursor_.x == kCoulumns - 1) {
-                newline();
-            } else {
-                ++cursor_.x;
-            }
+            ++cursor_.x;
         }
+    }
+}
+
+void Terminal::Print(const char* s) {
+    DrawCursor(false);
+
+    while (*s) {
+        Print(*s);
         ++s;
     }
 
@@ -83,6 +88,34 @@ void Terminal::Scroll() {
                   {4, 4 + 16*cursor_.y}, {8*kCoulumns, 16}, {0, 0, 0});
 }
 
+void Terminal::ExcuteFile(const fat::DirectoryEntry& file_entry) {
+    auto cluster = file_entry.FirstCluster();
+    auto remain_bytes = file_entry.file_size;
+
+    std::vector<uint8_t> file_buf(remain_bytes);
+    auto p = &file_buf[0];
+    unsigned long copy_bytes;
+
+    while (cluster != 0 && cluster != fat::kEndOfClusterchain) {
+         // 残りが 1 クラスタより多い → 1 クラスタ分コピー
+        if (fat::bytes_per_cluster < remain_bytes) {
+            copy_bytes = fat::bytes_per_cluster;
+        // 残りが 1 クラスタ以下 → 残り全部コピー
+        } else {
+            copy_bytes = remain_bytes;
+        }
+        memcpy(p, fat::GetSectorByCluster<uint8_t>(cluster), copy_bytes);
+
+        remain_bytes -= copy_bytes;
+        p += copy_bytes;
+        cluster = fat::NextCluster(cluster);
+    }
+
+    using Func = void ();
+    auto f = reinterpret_cast<Func*>(&file_buf[0]);
+    f();
+}
+
 void Terminal::ExecuteLine() {
     char* command = &linebuf_[0];
     char* first_arg = strchr(&linebuf_[0], ' ');
@@ -109,10 +142,68 @@ void Terminal::ExecuteLine() {
                     dev.class_code.base, dev.class_code.sub, dev.class_code.interface);
             Print(s);
         }
+    } else if (strcmp(command, "ls") == 0) {
+        auto root_dir_entries = fat::GetSectorByCluster<fat::DirectoryEntry>(
+            fat::boot_volume_image->root_cluster);
+        auto entries_per_cluster =
+            fat::boot_volume_image->bytes_per_sector / sizeof(fat::DirectoryEntry)
+            * fat::boot_volume_image->sectors_per_cluster;
+        char base[9], ext[4];
+        char s[64];
+        for (int i = 0; i < entries_per_cluster; ++i) {
+            fat::ReadName(root_dir_entries[i], base, ext);
+            if (base[0] == 0x00) {
+                break;
+            } else if (static_cast<uint8_t>(base[0]) == 0xe5) {
+                continue;
+            } else if (root_dir_entries[i].attr == fat::Attribute::kLongName) {
+                continue;
+            }
+
+            if (ext[0]) {
+                sprintf(s, "%s.%s\n", base, ext);
+            } else {
+                sprintf(s, "%s\n", base);
+            }
+            Print(s);
+        }
+    } else if (strcmp(command, "cat") == 0) {
+        char s[64];
+        if (first_arg == nullptr) {
+            Print("usage: cat <file>\n");
+            return;
+        }
+        auto file_entry = fat::FindFile(first_arg);
+        if (!file_entry) {
+            sprintf(s, "nosuch file: %s\n", first_arg);
+            Print(s);
+        } else {
+            auto cluster = file_entry->FirstCluster();
+            auto remain_bytes = file_entry->file_size;
+
+            DrawCursor(false);
+            while (cluster != 0 && cluster != fat::kEndOfClusterchain) {
+                char* p = fat::GetSectorByCluster<char>(cluster);
+
+                int i = 0;
+                for (; i < fat::bytes_per_cluster && i < remain_bytes; ++i) {
+                    Print(*p);
+                    ++p;
+                }
+                remain_bytes -= i;
+                cluster = fat::NextCluster(cluster);
+            }
+            DrawCursor(true);
+        }
     } else if (command[0] != 0) {
-        Print("no such command: ");
-        Print(command);
-        Print("\n");
+        auto file_entry = fat::FindFile(command);
+        if (!file_entry) {
+            Print("no such command: ");
+            Print(command);
+            Print("\n");
+        } else {
+            ExcuteFile(*file_entry);
+        }
     }
 }
 
@@ -211,6 +302,7 @@ void TaskTerminal(uint64_t task_id, int64_t data) {
             __asm__("sti");
             continue;
         }
+        __asm__("sti");
 
         switch (msg->type) {
             case Message::kTimerTimeout:

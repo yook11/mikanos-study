@@ -27,6 +27,7 @@
 #include "keyboard.hpp"
 #include "task.hpp"
 #include "terminal.hpp"
+#include "fat.hpp"
 
 void operator delete(void* obj) noexcept {
 }
@@ -117,7 +118,8 @@ alignas(16) uint8_t kernel_main_stack[1024 * 1024];
 extern "C" void KernelMainNewStack(
     const FrameBufferConfig& frame_buffer_config_ref,
     const MemoryMap& memory_map_ref,
-    const acpi::RSDP& acpi_table) {
+    const acpi::RSDP& acpi_table,
+    void* volume_image) {
   MemoryMap memory_map(memory_map_ref);
 
   // 1 レイヤーができるまで画面に直接
@@ -159,6 +161,22 @@ extern "C" void KernelMainNewStack(
     }
   }
 
+  uint8_t* p = reinterpret_cast<uint8_t*>(volume_image);
+  printk("Volume Image:\n");
+  for (int i = 0; i < 16; ++i) {
+    printk("%04x:", i * 16);
+    for (int j = 0; j < 8; ++j) {
+      printk(" %02x", *p);
+      ++p;
+    }
+    printk(" ");
+    for (int j = 0; j < 8; ++j) {
+      printk(" %02x", *p);
+      ++p;
+    }
+    printk("\n");
+  }
+
   InitializeTask();
   Task& main_task = task_manager->CurrentTask();
   const uint64_t task_terminal_id = task_manager->NewTask()
@@ -174,6 +192,7 @@ extern "C" void KernelMainNewStack(
   bool textbox_cursor_visible = false;
 
   // 6 割り込みとキューを用意してから xHC を動かす
+  fat::Initialize(volume_image);
   InitializePCI();
   usb::xhci::Initialize();
   InitializeKeyboard();
