@@ -1,5 +1,12 @@
 # QEMU 用ディスクイメージ
 *.img
 
-# 完成版ビルドの残り（day20 あたりでアプリを自分で書き始めたら消す）
-apps/
+# 完成版ビルドの残り。自分で書いたアプリだけ下で除外を外す
+apps/*
+!apps/rpn/
+!apps/onlyhlt/
+
+# アプリのビルド結果
+apps/rpn/rpn
+apps/onlyhlt/onlyhlt
+apps/**/*.o
