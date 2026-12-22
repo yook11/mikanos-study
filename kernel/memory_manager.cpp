@@ -73,9 +73,10 @@ Error BitmapMemoryManager::Free(FrameID start_frame, size_t num_frames) {
 
 extern "C" caddr_t program_break, program_break_end;
 
+BitmapMemoryManager* memory_manager;
+
 namespace {
     char memory_manager_buf[sizeof(BitmapMemoryManager)];
-    BitmapMemoryManager* memory_manager;
 
     Error InitializeHeap(BitmapMemoryManager& memory_manager) {
         const int kHeapFrame = 64 * 512;
