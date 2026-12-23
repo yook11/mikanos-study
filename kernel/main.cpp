@@ -28,6 +28,7 @@
 #include "task.hpp"
 #include "terminal.hpp"
 #include "fat.hpp"
+#include "syscall.hpp"
 
 void operator delete(void* obj) noexcept {
 }
@@ -177,6 +178,8 @@ extern "C" void KernelMainNewStack(
     }
     printk("\n");
   }
+
+  InitializeSyscall();
 
   InitializeTask();
   Task& main_task = task_manager->CurrentTask();
