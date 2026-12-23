@@ -60,15 +60,6 @@ bool TimerManager::Tick() {
 TimerManager* timer_manager;
 unsigned long lapic_timer_freq;
 
-void LAPICTimerOnInterrupt(){
-    const bool task_timer_timeout = timer_manager->Tick();
-    NotifyEndOfInterrupt();
-
-    if (task_timer_timeout) {
-        task_manager->SwitchTask();
-    }
-}
-
 void InitializeLAPICTimer(std::deque<Message>& msg_queue) {
     timer_manager = new TimerManager{msg_queue};
 
@@ -97,5 +88,14 @@ uint32_t LAPICTimerElapsed() {
 
 void StopLAPICTimer() {
     initial_count = 0;
+}
+
+extern "C" void LAPICTimerOnInterrupt(const TaskContext& ctx_stack) {
+    const bool task_timer_timeout = timer_manager->Tick();
+    NotifyEndOfInterrupt();
+
+    if (task_timer_timeout) {
+        task_manager->SwitchTask(ctx_stack);
+    }
 }
 

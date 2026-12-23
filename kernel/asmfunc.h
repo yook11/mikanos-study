@@ -13,4 +13,8 @@ extern "C" {
     void SetCR3(uint64_t value);
     uint64_t GetCR3();
     void SwitchContext(void* next_ctx, void* current_ctx);
+    void CallApp(int argc, char** argv, uint16_t cs, uint16_t ss, uint64_t rip, uint64_t rsp);
+    void LoadTR(uint16_t sel);
+    void RestoreContext(void* task_context);
+    void IntHandlerLAPICTimer();
 }

@@ -32,8 +32,11 @@ extern "C" int main(int argc, char** argv) {
       Push(a);
     }
   }
+
   if (stack_ptr < 0) {
     return 0;
   }
-  return static_cast<int>(Pop());
+  // 空の無限ループは -O2 で削除されるので、空の asm を入れて残す
+  while (1) __asm__ volatile("");
+  // return static_cast<int>(Pop());
 }

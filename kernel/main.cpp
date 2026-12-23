@@ -131,6 +131,7 @@ extern "C" void KernelMainNewStack(
   InitializeSegmentation();
   InitializePaging();
   InitializeMemoryManager(memory_map);
+  InitializeTSS();
   auto main_queue = new std::deque<Message>(32);
   InitializeInterrupt(main_queue);
 
