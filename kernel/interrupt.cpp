@@ -105,13 +105,18 @@ void SetIDTEntry(InterruptDescriptor& desc,
 void InitializeInterrupt(std::deque<Message>* msg_queue) {
     ::msg_queue = msg_queue;
     auto set_idt_entry = [](int irq, auto handler) {
-        SetIDTEntry(idt[irq],
-                    MakeIDTAttr(DescriptorType::kInterruptGate, 0),
-                    reinterpret_cast<uint64_t>(handler),
-                    kKernelCS);
+    SetIDTEntry(idt[irq],
+            MakeIDTAttr(DescriptorType::kInterruptGate, 0),
+            reinterpret_cast<uint64_t>(handler),
+            kKernelCS);
     };
     set_idt_entry(InterruptVector::kXHCI, IntHandlerXHCI);
-    set_idt_entry(InterruptVector::kLAPICTimer, IntHandlerLAPICTimer);
+    SetIDTEntry(
+        idt[InterruptVector::kLAPICTimer],
+        MakeIDTAttr(DescriptorType::kInterruptGate, 0 /* DPL */,
+                    true /* present */, kISTForTimer /* IST */),
+        reinterpret_cast<uint64_t>(IntHandlerLAPICTimer),
+        kKernelCS);
     // 0〜31 番は CPU の例外用で、番号ごとに例外の種類が決まっている
     set_idt_entry(0,  IntHandlerDE);
     set_idt_entry(1,  IntHandlerDB);

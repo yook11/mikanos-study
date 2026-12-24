@@ -3,6 +3,7 @@
 #include "asmfunc.h"
 #include "memory_manager.hpp"
 #include "logger.hpp"
+#include "interrupt.hpp"
 
 namespace {
     std::array<SegmentDescriptor, 7> gdt;
@@ -71,26 +72,28 @@ void SetSystemSegment(SegmentDescriptor& desc,
     desc.bits.long_mode = 0;
 }
 
-void InitializeTSS() {
-    // スタック用のメモリを確保する
-    const int kRSP0Frames = 8;
-    auto [ stack0, err ] = memory_manager->Allocate(kRSP0Frames);
+void SetTSS(int index, uint64_t value) {
+    tss[index] = value & 0xffffffff;
+    tss[index + 1] = value >> 32;
+}
+
+uint64_t AllocateStackArea(int num_4kframes) {
+    auto [ stk, err ] = memory_manager->Allocate(num_4kframes);
     if (err) {
-        Log(kError, "failed to allocate rsp0: %s\n", err.Name());
+        Log(kError, "failed to allocate stack area: %s\n", err.Name());
         exit(1);
     }
-    // スタックの末尾アドレスを計算する
-    uint64_t rsp0 =
-        reinterpret_cast<uint64_t>(stack0.Frame()) + kRSP0Frames * 4096;
-    // TSSにリング０の時に使用するRSPの値をセットする
-    tss[1] = rsp0 & 0xffffffff;
-    tss[2] = rsp0 >> 32;
+    return reinterpret_cast<uint64_t>(stk.Frame()) + num_4kframes * 4096;
+}
 
-    // TSSの場所をGDTに書く
+void InitializeTSS() {
+    SetTSS(1, AllocateStackArea(8));
+    SetTSS(7 + 2 * kISTForTimer, AllocateStackArea(8));
+
     uint64_t tss_addr = reinterpret_cast<uint64_t>(&tss[0]);
     SetSystemSegment(gdt[kTSS >> 3], DescriptorType::kTSSAvailable, 0,
                      tss_addr & 0xffffffff, sizeof(tss)-1);
     gdt[(kTSS >> 3) + 1].data = tss_addr >> 32;
-    
+
     LoadTR(kTSS);
 }

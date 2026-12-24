@@ -42,4 +42,6 @@ const uint16_t kKernelDS = 0;
 const uint16_t kTSS = 5 << 3;
 
 void InitializeSegmentation();
+void SetTSS(int index, uint64_t value);
+uint64_t AllocateStackArea(int num_4kframes);
 void InitializeTSS();

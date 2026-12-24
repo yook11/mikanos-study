@@ -66,3 +66,5 @@ void NotifyEndOfInterrupt();
 
 extern std::array<InterruptDescriptor, 256> idt;
 void InitializeInterrupt(std::deque<Message>* msg_queue);
+
+const int kISTForTimer = 1; // index of the interrupt stack table
