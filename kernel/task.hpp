@@ -34,6 +34,7 @@ class Task {
         std::optional<Message> ReceiveMessage();
         bool Running();
         unsigned int Level();
+        uint64_t& OSStackPointer();
     
     private:
         uint64_t id_;
@@ -42,6 +43,7 @@ class Task {
         std::deque<Message> msgs_;
         unsigned int level_{kDefaultLevel};
         bool running_{false};
+        uint64_t os_stack_ptr_;
 
         Task& SetLevel(int level) { level_ = level; return *this; }
         Task& SetRunning(bool running) { running_ = running; return *this; }

@@ -1,8 +1,8 @@
 #include <cstring>
 #include <cstdlib>
-#include <cstdint>
+#include <cstdio>
 
-#include "../../kernel/logger.hpp"
+#include "../syscall.h"
 
 int stack_ptr;
 long stack[100];
@@ -18,9 +18,7 @@ void Push(long value) {
   stack[stack_ptr] = value;
 }
 
-extern "C" int64_t SyscallLogString(LogLevel, const char*);
-
-extern "C" int main(int argc, char** argv) {
+extern "C" void main(int argc, char** argv) {
   stack_ptr = -1;
 
   for (int i = 1; i < argc; ++i) {
@@ -41,10 +39,11 @@ extern "C" int main(int argc, char** argv) {
     }
   }
 
-  if (stack_ptr < 0) {
-    return 0;
+  long result = 0;
+  if (stack_ptr >= 0) {
+    result = Pop();
   }
-  SyscallLogString(kWarn, "\nhello, this is rpn\n");
-  while (1) __asm__ volatile("");
-  // return static_cast<int>(Pop());
+
+  printf("%ld\n", result);
+  SyscallExit(static_cast<int>(result));
 }

@@ -88,6 +88,10 @@ unsigned int Task::Level() {
     return level_;
 }
 
+uint64_t& Task::OSStackPointer() {
+    return os_stack_ptr_;
+}
+
 TaskManager::TaskManager() {
     // main関数を実行しているコンテキストに対応したタスクを追加する。
     Task& task = NewTask()

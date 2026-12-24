@@ -5,8 +5,14 @@
 apps/*
 !apps/rpn/
 !apps/onlyhlt/
+!apps/winhello/
+!apps/Makefile.elfapp
+!apps/syscall.asm
+!apps/syscall.h
+!apps/newlib_support.c
 
 # アプリのビルド結果
 apps/rpn/rpn
 apps/onlyhlt/onlyhlt
+apps/winhello/winhello
 apps/**/*.o
