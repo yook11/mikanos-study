@@ -79,6 +79,7 @@ class LayerManager {
         void UpDown(unsigned int id, int new_height);
         /** @brief レイヤーを非表示とする。 */
         void Hide(unsigned int id);
+        void RemoveLayer(unsigned int id);
 
         Layer* FindLayerByPosition(Vector2D<int> pos, unsigned int exclude_id) const;
         Layer* FindLayer(unsigned int id);

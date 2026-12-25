@@ -6,6 +6,8 @@ apps/*
 !apps/rpn/
 !apps/onlyhlt/
 !apps/winhello/
+!apps/stars/
+!apps/lines/
 !apps/Makefile.elfapp
 !apps/syscall.asm
 !apps/syscall.h
@@ -15,4 +17,17 @@ apps/*
 apps/rpn/rpn
 apps/onlyhlt/onlyhlt
 apps/winhello/winhello
+apps/stars/stars
+apps/lines/lines
 apps/**/*.o
+
+# 動作確認で出たファイル
+a.out
+qemu.log
+kernel/fat_disk
+
+# apps/rpn/rpn.cpp を作る前の試し書き
+kernel/rpn.cpp
+
+# エディタの設定（この PC の絶対パスが入っている）
+.vscode/

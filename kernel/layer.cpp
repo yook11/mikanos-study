@@ -6,6 +6,12 @@
 
 namespace {
     FrameBuffer* screen;
+
+    template <class T, class U>
+    void Eraseif(T& c, const U& pred) {
+        auto it = std::remove_if(c.begin(), c.end(), pred);
+        c.erase(it, c.end());
+    }
 }
 
 Layer::Layer(unsigned int id) : id_{id}, pos_{} {}
@@ -187,6 +193,15 @@ int LayerManager::GetHeight(unsigned int id) {
         }
     }
     return -1;
+}
+
+void LayerManager::RemoveLayer(unsigned int id) {
+    Hide(id);
+
+    auto pred = [id] (const std::unique_ptr<Layer>& elem) {
+        return elem->ID() == id;
+    };
+    Eraseif(layers_, pred);
 }
 
 LayerManager* layer_manager;

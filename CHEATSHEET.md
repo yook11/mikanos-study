@@ -11,7 +11,16 @@ source ~/osbook/devenv/buildenv.sh
 `<cstdint>` などのヘッダや newlib の場所を `make` に教えるための設定。
 これを忘れると `'cstdint' file not found` になる。
 
-### カーネルをビルドする
+### ビルドして QEMU で起動する（ふだんはこれ）
+
+```bash
+cd ~/workspace/mikanos && sh -eu build.sh run
+```
+
+カーネルと、Makefile がある `apps/` のアプリを全部ビルドし、ディスクに入れて起動する。
+`run` を付けないと、ビルドだけで終わる。
+
+### カーネルだけをビルドする（エラーがないか見たいとき）
 
 ```bash
 cd ~/workspace/mikanos/kernel && make
@@ -33,11 +42,13 @@ cd ~/edk2 && source edksetup.sh && build
 
 できあがるファイル：`~/edk2/Build/MikanLoaderX64/DEBUG_CLANG38/X64/Loader.efi`
 
-### QEMU で起動する
+### カーネルだけで起動する（アプリは入らない）
 
 ```bash
 ~/osbook/devenv/run_qemu.sh ~/edk2/Build/MikanLoaderX64/DEBUG_CLANG38/X64/Loader.efi ~/workspace/mikanos/kernel/kernel.elf
 ```
+
+この方法だと、`rpn` などのアプリを打っても `no such command` になる。
 
 ## Git
 
@@ -157,7 +168,7 @@ QEMU にログを取らせて、最初に起きた例外の場所を探す。
 ### 1. ログを取りながら起動する
 
 ```bash
-QEMU_OPTS="-d int,cpu_reset -no-reboot -D qemu.log" ~/osbook/devenv/run_qemu.sh ~/edk2/Build/MikanLoaderX64/DEBUG_CLANG38/X64/Loader.efi ~/workspace/mikanos/kernel/kernel.elf
+cd ~/workspace/mikanos && QEMU_OPTS="-d int,cpu_reset -no-reboot -D qemu.log" sh -eu build.sh run
 ```
 
 - `-d int`：割り込み・例外のたびにレジスタの中身を書く
@@ -215,4 +226,5 @@ llvm-objdump -d -C --no-show-raw-insn --start-address=0x111d40 --stop-address=0x
 | `implicit declaration of function '○○'`（ローダー） | ○○ を宣言しているヘッダの `#include` がない |
 | `undefined symbol: close`（`lseek` `read` `write` `fstat` `isatty` も） | newlib がファイル操作の関数を要求している。`newlib_support.c` に失敗を返すだけの関数を書く |
 | `incomplete type "std::string"` | `#include <string>` がない（前方宣言だけ見えている） |
+| `no such command: ○○`（OS のターミナル） | カーネルだけで起動している、または `apps/○○/Makefile` がない。`sh -eu build.sh run` で起動する |
 | 再起動し続ける | 上の「トリプルフォルトの調べ方」 |
