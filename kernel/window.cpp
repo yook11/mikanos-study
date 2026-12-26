@@ -127,6 +127,9 @@ const PixelColor& Window::At(Vector2D<int> pos) const {
 }
 
 void Window::Write(Vector2D<int> pos, PixelColor c) {
+    if (!Contains(pos)) {
+        return;
+    }
     data_[pos.y][pos.x] = c;
     shadow_buffer_.Writer().Write(pos, c);
 }
@@ -145,6 +148,11 @@ Vector2D<int> Window::Size() const {
 
 void Window::Move(Vector2D<int> dst_pos, const Rectangle<int>& src) {
     shadow_buffer_.Move(dst_pos, src);
+}
+
+bool Window::Contains(Vector2D<int> pos) const {
+    return 0 <= pos.x && pos.x < Width() &&
+        0 <= pos.y && pos.y < Height();
 }
 
 

@@ -71,6 +71,7 @@ class Window {
         Vector2D<int> Size() const;
 
         void Move(Vector2D<int> dst_pos, const Rectangle<int>& src);
+        bool Contains(Vector2D<int> pos) const;
         virtual void Activate() {};
         virtual void Deactivate() {};
 
