@@ -272,6 +272,8 @@ WriteMSR:  ; void WriteMSR(uint32_t msr, uint64_t value);
     wrmsr
     ret
 
+
+extern GetCurrentTaskOSStackPointer
 extern syscall_table
 global SyscallEntry
 SyscallEntry:  ; void SyscallEntry(void);
@@ -284,6 +286,22 @@ SyscallEntry:  ; void SyscallEntry(void);
     mov rcx, r10
     and eax, 0x7fffffff
     mov rbp, rsp
+
+    ; システムコールをOS用スタックで実行するための準備
+    and rsp, 0xfffffffffffffff0
+    push rax  ; システムコール番号をスタックに退避
+    push rdx  ; 第三引数をスタックに退避
+    cli
+    call GetCurrentTaskOSStackPointer  ; rax = OS 用スタックの位置
+    sti
+    mov rdx, [rsp + 0]  ; RDX 退避した引数を読む
+    mov [rax - 16], rdx
+    mov rdx, [rsp + 8]  ; RAX 退避したシステムコール番号を読む
+    mov [rax - 8], rdx
+
+    lea rsp, [rax - 16]  ; OS用スタックに切り替える
+    pop rdx
+    pop rax
     and rsp, 0xfffffffffffffff0
 
     call [syscall_table + 8 * eax]

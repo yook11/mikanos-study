@@ -65,8 +65,15 @@ SyscallWinDrawLine:
     ret
 
 global SyscallCloseWindow
-SyscallCloseWindow
+SyscallCloseWindow:
     mov eax, 0x80000009
+    mov r10, rcx
+    syscall
+    ret
+
+global SyscallReadEvent
+SyscallReadEvent:
+    mov eax, 0x8000000a
     mov r10, rcx
     syscall
     ret

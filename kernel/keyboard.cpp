@@ -3,18 +3,9 @@
 #include <queue>
 #include "usb/classdriver/keyboard.hpp"
 #include "task.hpp"
+#include "keyboard.hpp"
 
 namespace {
-
-// モディファイアキーのビット位置（USB HID キーボードのレポート 1 バイト目）
-const int kLControlBitMask = 0b00000001u;
-const int kLShiftBitMask   = 0b00000010u;
-const int kLAltBitMask     = 0b00000100u;
-const int kLGUIBitMask     = 0b00001000u;
-const int kRControlBitMask = 0b00010000u;
-const int kRShiftBitMask   = 0b00100000u;
-const int kRAltBitMask     = 0b01000000u;
-const int kRGUIBitMask     = 0b10000000u;
 
 // USB HID キーコード（Usage ID）→ ASCII 文字の対応表（US 配列、シフトなし）
 // 添字がキーコード、値がそのキーで入力される文字。文字にならないキーは 0。
