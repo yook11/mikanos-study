@@ -5,6 +5,7 @@
 #include <limits>
 #include "usb/classdriver/mouse.hpp"
 #include "layer.hpp"
+#include "task.hpp"
 
 namespace {
     const int kMouseCursorWidth = 15;
@@ -51,6 +52,30 @@ namespace {
             }
         }
     }
+
+    void SendMouseMessage(Vector2D<int> newpos, Vector2D<int> position_difference, uint8_t buttons) {
+        const auto active_layer_id = active_layer->GetActive();
+        if (!active_layer_id) {
+            return;
+        }
+        const auto layer = layer_manager->FindLayer(active_layer_id);
+
+        const auto task_it = layer_task_map->find(active_layer_id);
+        if (task_it == layer_task_map->end()) {
+            return;
+        }
+
+        if (position_difference.x != 0 || position_difference.y != 0) {
+            const auto relative_position = newpos - layer->GetPosition();
+            Message msg{Message::kMouseMove};
+            msg.arg.mouse_move.x = relative_position.x;
+            msg.arg.mouse_move.y = relative_position.y;
+            msg.arg.mouse_move.dx = position_difference.x;
+            msg.arg.mouse_move.dy = position_difference.y;
+            msg.arg.mouse_move.buttons = buttons;
+            task_manager->SendMessage(task_it->second, msg);
+        }
+    }
 }
 
 Mouse::Mouse(unsigned int layer_id) : layer_id_{layer_id} {}
@@ -83,6 +108,10 @@ void Mouse::OnInterrupt(uint8_t buttons, int8_t displacement_x, int8_t displacem
     drag_layer_id_ = 0;
   }
 
+  if (drag_layer_id_ == 0) {
+    SendMouseMessage(newpos, posdiff, buttons);
+  }
+
   previous_buttons_ = buttons;
 }
 
@@ -112,5 +141,3 @@ void InitializeMouse() {
             mouse->OnInterrupt(buttons, displacement_x, displacement_y);
     };
 }
-
-

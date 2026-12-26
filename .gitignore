@@ -8,6 +8,7 @@ apps/*
 !apps/winhello/
 !apps/stars/
 !apps/lines/
+!apps/eye/
 !apps/Makefile.elfapp
 !apps/syscall.asm
 !apps/syscall.h
@@ -19,6 +20,7 @@ apps/onlyhlt/onlyhlt
 apps/winhello/winhello
 apps/stars/stars
 apps/lines/lines
+apps/eye/eye
 apps/**/*.o
 
 # 動作確認で出たファイル
