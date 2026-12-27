@@ -181,9 +181,6 @@ extern "C" void KernelMainNewStack(
   InitializeTask();
   Task& main_task = task_manager->CurrentTask();
   terminals = new std::map<uint64_t, Terminal*>;
-  task_manager->NewTask()
-    .InitContext(TaskTerminal, 0)
-    .Wakeup();
 
   const int kTextboxCursorTimer = 1;
   const int kTimer05Sec = static_cast<int>(kTimerFreq * 0.5);
@@ -198,6 +195,10 @@ extern "C" void KernelMainNewStack(
   usb::xhci::Initialize();
   InitializeKeyboard();
   InitializeMouse();
+
+  task_manager->NewTask()
+    .InitContext(TaskTerminal, 0)
+    .Wakeup();
 
   char str[128];
 
