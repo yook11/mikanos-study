@@ -1,6 +1,8 @@
-#include <cstdint>
 #include "interrupt.hpp"
+
+#include <cstdint>
 #include <deque>
+
 #include "message.hpp"
 #include "segment.hpp"
 #include "asmfunc.h"

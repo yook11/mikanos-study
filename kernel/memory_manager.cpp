@@ -1,9 +1,10 @@
 #include "memory_manager.hpp"
-#include "error.hpp"
 
 #include <cstdlib>
 #include <new>
 #include <sys/types.h>
+
+#include "error.hpp"
 #include "logger.hpp"
 
 BitmapMemoryManager::BitmapMemoryManager()

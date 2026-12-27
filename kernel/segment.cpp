@@ -1,5 +1,7 @@
-#include <array>
 #include "segment.hpp"
+
+#include <array>
+
 #include "asmfunc.h"
 #include "memory_manager.hpp"
 #include "logger.hpp"

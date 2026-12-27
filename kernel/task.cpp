@@ -1,11 +1,12 @@
 #include "task.hpp"
 
+#include <algorithm>
+
 #include "timer.hpp"
 #include "asmfunc.h"
 #include "segment.hpp"
 #include "error.hpp"
 #include "logger.hpp"
-# include <algorithm>
 
 alignas(16) TaskContext task_b_ctx, task_a_ctx;   // 実体はここだけ
 

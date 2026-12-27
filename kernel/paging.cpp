@@ -1,6 +1,8 @@
+#include "paging.hpp"
+
 #include <cstdint>
 #include <array>
-#include "paging.hpp"
+
 #include "asmfunc.h"
 
 namespace {

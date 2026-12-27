@@ -1,10 +1,11 @@
 #include "console.hpp"
+
 #include <cstring>
 #include <new>
+#include <memory>
+
 #include "font.hpp"
 #include "layer.hpp"
-
-#include <memory>
 #include "graphics.hpp"
 #include "window.hpp"
 

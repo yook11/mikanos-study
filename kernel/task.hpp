@@ -6,9 +6,10 @@
 #include <vector>
 #include <memory>
 #include <deque>
+#include <optional>
+
 #include "error.hpp"
 #include "message.hpp"
-#include <optional>
 
 struct TaskContext {
   uint64_t cr3, rip, rflags, reserved1; // offset 0x00

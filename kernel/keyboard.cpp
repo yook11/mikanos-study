@@ -1,9 +1,11 @@
-#include "message.hpp"
+#include "keyboard.hpp"
+
 #include <cstdint>
 #include <queue>
+
+#include "message.hpp"
 #include "usb/classdriver/keyboard.hpp"
 #include "task.hpp"
-#include "keyboard.hpp"
 
 namespace {
 

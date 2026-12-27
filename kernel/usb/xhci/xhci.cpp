@@ -1,5 +1,7 @@
 #include "usb/xhci/xhci.hpp"
 
+#include <cstdlib>
+
 #include "logger.hpp"
 #include "usb/setupdata.hpp"
 #include "usb/device.hpp"
@@ -7,7 +9,6 @@
 #include "usb/xhci/speed.hpp"
 #include "pci.hpp"
 #include "interrupt.hpp"
-#include <cstdlib>
 
 namespace {
   using namespace usb::xhci;

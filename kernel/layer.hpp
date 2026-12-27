@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <memory>
 #include <map>
+#include <vector>
 #include "window.hpp"
 #include "frame_buffer.hpp"
 #include "message.hpp"

@@ -1,7 +1,8 @@
 #include <cstdlib>
-#include "../syscall.h"
 #include <cstdio>
 #include <cstring>
+
+#include "../syscall.h"
 
 extern "C" void main(int argc, char** argv) {
     auto [layer_id, err_openwin]

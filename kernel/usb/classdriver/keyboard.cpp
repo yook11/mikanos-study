@@ -1,9 +1,10 @@
 #include "usb/classdriver/keyboard.hpp"
 
 #include <algorithm>
+#include <bitset>
+
 #include "usb/memory.hpp"
 #include "usb/device.hpp"
-#include <bitset>
 
 namespace usb {
   HIDKeyboardDriver::HIDKeyboardDriver(Device* dev, int interface_index)

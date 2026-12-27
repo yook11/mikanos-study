@@ -1,19 +1,21 @@
+#include "syscall.hpp"
+
 #include <cerrno>        // E2BIG、EBADF
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <cmath>
+
 #include "task.hpp"      // task_manager
 #include "terminal.hpp"  // terminals、Terminal
 #include "asmfunc.h"
 #include "segment.hpp"
 #include "error.hpp"
 #include "logger.hpp"
-#include <array>
-#include <cstdint>
-#include <cstring>
 #include "msr.hpp"
 #include "layer.hpp"
 #include "font.hpp"      // WriteString
 #include "timer.hpp"
-#include <cmath>
-#include "layer.hpp"
 #include "keyboard.hpp"
 #include "app_event.hpp"
 

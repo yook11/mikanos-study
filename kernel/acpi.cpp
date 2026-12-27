@@ -1,8 +1,10 @@
-#include "logger.hpp"
+#include "acpi.hpp"
+
 #include <cstdio>
 #include <cstdlib>
-#include "acpi.hpp"
 #include <cstring>
+
+#include "logger.hpp"
 #include "asmfunc.h"
 #include "timer.hpp"
 

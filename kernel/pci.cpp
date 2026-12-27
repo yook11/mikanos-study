@@ -1,11 +1,13 @@
+#include "pci.hpp"
+
 #include <algorithm>
 #include <cstdint>
 #include <cstddef>
+#include <cstdlib>
+
 #include "asmfunc.h"
-#include "pci.hpp"
 #include "error.hpp"
 #include "logger.hpp"
-#include <cstdlib>
 
 namespace {
 using namespace pci;

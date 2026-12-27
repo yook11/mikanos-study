@@ -1,10 +1,11 @@
 #include "mouse.hpp"
-#include "graphics.hpp"
-#include "layer.hpp"
+
 #include <memory>
 #include <limits>
-#include "usb/classdriver/mouse.hpp"
+
+#include "graphics.hpp"
 #include "layer.hpp"
+#include "usb/classdriver/mouse.hpp"
 #include "task.hpp"
 
 namespace {

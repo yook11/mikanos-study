@@ -1,8 +1,9 @@
 #pragma once
 #include <cstdint>
 #include <array>
-#include "x86_descriptor.hpp"
 #include <deque>
+
+#include "x86_descriptor.hpp"
 #include "message.hpp"
 
 class InterruptVector {

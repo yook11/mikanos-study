@@ -10,9 +10,10 @@
 #include <cstdio>
 #include <optional>
 #include <vector>
+#include <string>
+
 #include "graphics.hpp"
 #include "frame_buffer.hpp"
-#include <string>
 
 /** @brief Window クラスはグラフィックの表示領域を表す。
  *

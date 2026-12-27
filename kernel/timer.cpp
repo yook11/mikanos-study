@@ -1,7 +1,8 @@
+#include "timer.hpp"
+
 #include <cstdint>
 #include <cstdio>
 #include <limits>
-#include "timer.hpp"
 
 #include "interrupt.hpp"
 #include "acpi.hpp"

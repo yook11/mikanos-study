@@ -1,8 +1,9 @@
 #pragma once
 
-#include "message.hpp"
 #include <cstdint>
 #include <queue>
+
+#include "message.hpp"
 
 // モディファイアキーのビット位置（USB HID キーボードのレポート 1 バイト目）
 static const int kLControlBitMask = 0b00000001u;

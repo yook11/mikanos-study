@@ -1,6 +1,8 @@
+#include "window.hpp"
+
 #include <cstdint>
 #include <cstdio>
-#include "window.hpp"
+
 #include "error.hpp"
 #include "logger.hpp"
 #include "font.hpp"
