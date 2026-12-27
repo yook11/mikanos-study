@@ -145,9 +145,6 @@ extern "C" void KernelMainNewStack(
   acpi::Initialize(acpi_table);
   InitializeLAPICTimer(*main_queue);
 
-  timer_manager->AddTimer(Timer(200, 2));
-  timer_manager->AddTimer(Timer(600, -1));
-
   printk("memory_map: %p\n", &memory_map);
   for (uintptr_t iter = reinterpret_cast<uintptr_t>(memory_map.buffer);
        iter < reinterpret_cast<uintptr_t>(memory_map.buffer) + memory_map.map_size;
@@ -192,7 +189,7 @@ extern "C" void KernelMainNewStack(
   const int kTextboxCursorTimer = 1;
   const int kTimer05Sec = static_cast<int>(kTimerFreq * 0.5);
   __asm__("cli");
-  timer_manager->AddTimer(Timer{kTimer05Sec, kTextboxCursorTimer});
+  timer_manager->AddTimer(Timer{kTimer05Sec, kTextboxCursorTimer, kMainTaskID});
   __asm__("sti");
   bool textbox_cursor_visible = false;
 
@@ -235,7 +232,7 @@ extern "C" void KernelMainNewStack(
         if (msg->arg.timer.value == kTextboxCursorTimer) {
           __asm__("cli");
           timer_manager->AddTimer(
-            Timer{msg->arg.timer.timeout + kTimer05Sec, kTextboxCursorTimer});
+            Timer{msg->arg.timer.timeout + kTimer05Sec, kTextboxCursorTimer, kMainTaskID});
           __asm__("sti");
           textbox_cursor_visible = !textbox_cursor_visible;
           DrawTextCursor(textbox_cursor_visible);
@@ -248,7 +245,9 @@ extern "C" void KernelMainNewStack(
         break;
       case Message::kKeyPush:
         if (auto act = active_layer->GetActive(); act == text_window_layer_id) {
-          InputTextWindow(msg->arg.keyboard.ascii);
+          if (msg->arg.keyboard.press) {
+            InputTextWindow(msg->arg.keyboard.ascii);
+          }
         } else {
           __asm__("cli");
           auto task_it = layer_task_map->find(act);

@@ -259,7 +259,7 @@ void InitializeTask() {
 
     __asm__("cli");
     timer_manager->AddTimer(
-        Timer(timer_manager->CurrentTick() + kTaskTimerPeriod, kTaskTimerValue));
+        Timer(timer_manager->CurrentTick() + kTaskTimerPeriod, kTaskTimerValue, kMainTaskID));
     __asm__("sti");
 }
 

@@ -2,6 +2,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <stdint.h>
+#include <signal.h>
 
 #include "syscall.h"
 
@@ -21,6 +22,17 @@ int close(int fd) {
 
 int fstat(int fd, struct stat* buf) {
     errno = EBADF;
+    return -1;
+}
+
+// getpid と kill は、異常終了するときの abort() から使われる
+// MikanOS にはシグナルがないので、形だけ用意する
+pid_t getpid(void) {
+    return 0;
+}
+
+int kill(pid_t pid, int sig) {
+    errno = EPERM;
     return -1;
 }
 

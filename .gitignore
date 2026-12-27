@@ -10,6 +10,9 @@ apps/*
 !apps/lines/
 !apps/eye/
 !apps/paint/
+!apps/cube/
+!apps/timer/
+!apps/blocks/
 !apps/Makefile.elfapp
 !apps/syscall.asm
 !apps/syscall.h
@@ -23,6 +26,9 @@ apps/stars/stars
 apps/lines/lines
 apps/eye/eye
 apps/paint/paint
+apps/cube/cube
+apps/timer/timer
+apps/blocks/blocks
 apps/**/*.o
 
 # 動作確認で出たファイル

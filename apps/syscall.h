@@ -19,6 +19,9 @@ struct SyscallResult {
     int error;
 };
 
+#define TIMER_ONESHOT_REL 1   // 今から○ミリ秒後
+#define TIMER_ONESHOT_ABS 0   // 起動してから○ミリ秒の時点
+
 struct SyscallResult SyscallLogString(enum LogLevel level, const char* message);
 struct SyscallResult SyscallPutString(int fd, const char* s, size_t len);
 void SyscallExit(int exit_code);
@@ -38,6 +41,7 @@ struct SyscallResult SyscallWinDrawLine(
 struct SyscallResult SyscallCloseWindow(uint64_t layer_id_flags);
 
 struct SyscallResult SyscallReadEvent(struct AppEvent* events, size_t len);
+struct SyscallResult SyscallCreateTimer(unsigned int type, int timer_value, unsigned long timeout_ms);
 
 
 #ifdef __cplusplus
