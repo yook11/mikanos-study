@@ -10,6 +10,7 @@
 #include "task.hpp"
 #include "graphics.hpp"
 #include "font.hpp"
+#include <csignal>
 
 namespace {
     std::deque<Message>* msg_queue;
@@ -48,23 +49,34 @@ namespace {
         PrintHex(frame->rsp, 16, {500 + 8*12, 16*3});
     }
 
-// CPU がエラーコードも積む例外のハンドラを作る
-#define FaultHandlerWithError(fault_name) \
-    __attribute__((interrupt)) \
-    void IntHandler ## fault_name (InterruptFrame* frame, uint64_t error_code) { \
-        PrintFrame(frame, "#" #fault_name); \
-        WriteString(*screen_writer, {500, 16*4}, "ERR", {0, 0, 0}); \
-        PrintHex(error_code, 16, {500 + 8*4, 16*4}); \
-        while (true) __asm__("hlt"); \
+    void KillApp(InterruptFrame* frame) {
+        const auto cpl = frame->cs & 0x3;
+        if (cpl != 3) {
+            return;
+        }
+
+        auto& task = task_manager->CurrentTask();
+        __asm__("sti");
+        ExitApp(task.OSStackPointer(), 128 + SIGSEGV);
     }
 
-// エラーコードを積まない例外のハンドラを作る
-#define FaultHandlerNoError(fault_name) \
-    __attribute__((interrupt)) \
-    void IntHandler ## fault_name (InterruptFrame* frame) { \
-        PrintFrame(frame, "#" #fault_name); \
-        while (true) __asm__("hlt"); \
-    }
+    #define FaultHandlerWithError(fault_name) \
+        __attribute__((interrupt)) \
+        void IntHandler ## fault_name (InterruptFrame* frame, uint64_t error_code) { \
+            KillApp(frame);\
+            PrintFrame(frame, "#" #fault_name); \
+            WriteString(*screen_writer, {500, 16*4}, "ERR", {0, 0, 0}); \
+            PrintHex(error_code, 16, {500 + 8 * 4, 16*4}); \
+            while (true) __asm__("hlt"); \
+        }
+
+    #define FaultHandlerNoError(fault_name) \
+        __attribute__((interrupt)) \
+        void IntHandler ## fault_name (InterruptFrame* frame) { \
+            KillApp(frame); \
+            PrintFrame(frame, "#" #fault_name); \
+            while (true) __asm__("hlt"); \
+        }
 
     FaultHandlerNoError(DE)
     FaultHandlerNoError(DB)
@@ -84,7 +96,7 @@ namespace {
     FaultHandlerNoError(MC)
     FaultHandlerNoError(XM)
     FaultHandlerNoError(VE)
-}
+} // nemacpace
 
 void NotifyEndOfInterrupt() {
     volatile auto end_of_interrupt = reinterpret_cast<uint32_t*>(0xfee000b0);

@@ -13,6 +13,7 @@ apps/*
 !apps/cube/
 !apps/timer/
 !apps/blocks/
+!apps/fault/
 !apps/Makefile.elfapp
 !apps/syscall.asm
 !apps/syscall.h
@@ -29,6 +30,7 @@ apps/paint/paint
 apps/cube/cube
 apps/timer/timer
 apps/blocks/blocks
+apps/fault/fault
 apps/**/*.o
 
 # 動作確認で出たファイル
