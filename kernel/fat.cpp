@@ -1,4 +1,5 @@
 #include "fat.hpp"
+#include "error.hpp"
 
 #include <cstring>
 #include <cctype>
@@ -8,12 +9,28 @@ namespace fat {
 
 BPB* boot_volume_image;
 unsigned long bytes_per_cluster;
+unsigned long max_cluster;
 
 void Initialize(void* volume_image) {
     boot_volume_image = reinterpret_cast<BPB*>(volume_image);
     bytes_per_cluster =
         static_cast<unsigned long>(boot_volume_image->bytes_per_sector) *
         boot_volume_image->sectors_per_cluster;
+    
+    const unsigned long loaded_sector = 
+        16ul * 1024 * 1024 / boot_volume_image->bytes_per_sector;
+
+    const unsigned long total_sectors = 
+        std::min<unsigned long>(boot_volume_image->total_sectors_32, loaded_sector);
+
+    const unsigned long data_start =
+        boot_volume_image->reserved_sector_count +
+        boot_volume_image->num_fats * boot_volume_image->fat_size_32;
+    
+    const unsigned long num_clusters =
+        (total_sectors - data_start) / boot_volume_image->sectors_per_cluster;
+    
+    max_cluster = num_clusters + 1;
 }
 
 uintptr_t GetClusterAddr(unsigned long cluster) {
@@ -38,13 +55,21 @@ void ReadName(const DirectoryEntry& entry, char* base, char* ext) {
     }
 }
 
-unsigned long NextCluster(unsigned long cluster) {
+uint32_t* GetFAT() {
     uintptr_t fat_offset =
-        boot_volume_image->reserved_sector_count *
-        boot_volume_image->bytes_per_sector;
-    uint32_t* fat = reinterpret_cast<uint32_t*>(
-        reinterpret_cast<uintptr_t>(boot_volume_image) + fat_offset);
-    uint32_t next = fat[cluster];
+        boot_volume_image->reserved_sector_count * boot_volume_image->bytes_per_sector;
+    
+    return reinterpret_cast<uint32_t*>(
+        reinterpret_cast<uintptr_t>(boot_volume_image) + fat_offset
+    );
+}
+
+bool IsEndOfClusterchain(unsigned long cluster) {
+    return cluster >= 0x0ffffff8ul; 
+}
+
+unsigned long NextCluster(unsigned long current_cluster) {
+    uint32_t next = GetFAT()[current_cluster];
     // このクラスタでデータが終わっているか確認
     if (next >= 0x0ffffff8ul) {
         return kEndOfClusterchain;
@@ -194,6 +219,104 @@ size_t FileDescriptor::Read(void* buf, size_t requested_bytes) {
 
     rd_off_ += total;
     return total;
+}
+
+void SetFileName(DirectoryEntry& entry, const char* name) {
+    const char* dot_pos = strrchr(name, '.');
+    // ファイル名の１１バイトを空白で埋める
+    memset(entry.name, ' ', 8 + 3);
+    if (dot_pos) {
+        for (int i = 0; i < 8 && i < dot_pos - name; i++) {
+            entry.name[i] = toupper(name[i]);
+        }
+        for (int i = 0; i < 3 && dot_pos[i + 1]; ++i) {
+            entry.name[8 + i] = toupper(dot_pos[i + 1]);
+        }
+    } else {
+        for (int i = 0; i < 8 && name[i]; i++) {
+            entry.name[i] = toupper(name[i]);
+        }
+    }
+}
+
+unsigned long ExtendCluster(unsigned long last_cluster, size_t num_clusters_to_add) {
+    uint32_t* fat = GetFAT();
+    // 引数が最後のクラスタでない場合も最後のクラスタを指すようにする
+    while (!IsEndOfClusterchain(fat[last_cluster])) {
+        last_cluster = fat[last_cluster];
+    }
+
+    size_t num_allocated = 0;
+    auto current = last_cluster;
+
+    for (unsigned long candidate = 2; 
+         candidate <= max_cluster && num_allocated < num_clusters_to_add; 
+         candidate++) {
+        if (fat[candidate] != 0) {
+            continue;
+        }
+        fat[current] = candidate;
+        current = candidate;
+        ++num_allocated;
+    }
+    fat[current] = kEndOfClusterchain;
+    return current;
+}
+
+DirectoryEntry* AllocateEntry(unsigned long dir_cluster) {
+    while (true) {
+        auto dir = GetSectorByCluster<DirectoryEntry>(dir_cluster);
+        const size_t entries_per_cluster = bytes_per_cluster / sizeof(DirectoryEntry);
+
+        for (int i = 0; i < entries_per_cluster; ++i) {
+            if (dir[i].IsFree()) {
+                return &dir[i];
+            }
+        }
+        auto next = NextCluster(dir_cluster);
+        if (next == kEndOfClusterchain) {
+            break;
+        }
+        dir_cluster = next;
+    }
+
+    dir_cluster = ExtendCluster(dir_cluster, 1);
+    auto dir = GetSectorByCluster<DirectoryEntry>(dir_cluster);
+    memset(dir, 0, bytes_per_cluster);
+    return &dir[0];
+}
+
+WithError<DirectoryEntry*> CreateFile(const char* path) {
+    auto parent_dir_cluster = fat::boot_volume_image->root_cluster;
+    const char* filename = path;
+
+    if (const char* slash_pos = strrchr(path, '/')) {
+        filename = &slash_pos[1];
+        if (slash_pos[1] == '\0') {
+            return { nullptr, MAKE_ERROR(Error::kIsDirectory)};
+        }
+
+        // pathから親のディレクトリ部分を切り出して文字列にする
+        char parent_dir_name[slash_pos - path + 1];
+        strncpy(parent_dir_name, path, slash_pos - path);
+        parent_dir_name[slash_pos - path] = '\0';
+
+        if (parent_dir_name[0] != '\0') {
+            auto [ parent_dir, post_slash2 ] = fat::FindFile(parent_dir_name);
+            if (parent_dir == nullptr || parent_dir->attr != fat::Attribute::kDirectory) {
+                return { nullptr, MAKE_ERROR(Error::kNoSuchEntry) };
+            }
+            parent_dir_cluster = parent_dir->FirstCluster();
+        }
+    }
+
+    auto dir = fat::AllocateEntry(parent_dir_cluster);
+    if (dir == nullptr) {
+        return { nullptr, MAKE_ERROR(Error::kNoEnoughMemory) };
+    }
+    fat::SetFileName(*dir, filename);
+    dir->file_size = 0;
+    return { dir, MAKE_ERROR(Error::kSuccess) };
 }
 
 
