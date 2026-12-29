@@ -37,7 +37,7 @@ class Task {
         bool Running();
         unsigned int Level();
         uint64_t& OSStackPointer(); 
-        std::vector<std::unique_ptr<fat::FileDescriptor>>& Files();
+        std::vector<std::unique_ptr<::FileDescriptor>>& Files();
     
     private:
         uint64_t id_;
@@ -47,7 +47,7 @@ class Task {
         unsigned int level_{kDefaultLevel};
         bool running_{false};
         uint64_t os_stack_ptr_;
-        std::vector<std::unique_ptr<fat::FileDescriptor>> files_{};
+        std::vector<std::unique_ptr<::FileDescriptor>> files_{};
 
         Task& SetLevel(int level) { level_ = level; return *this; }
         Task& SetRunning(bool running) { running_ = running; return *this; }

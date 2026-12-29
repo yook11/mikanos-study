@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <utility>
+#include "file.hpp"
 
 namespace fat {
 
@@ -69,10 +70,10 @@ struct DirectoryEntry {
 
 static_assert(sizeof(DirectoryEntry) == 32);
 
-class FileDescriptor {
+class FileDescriptor : public ::FileDescriptor{
     public:
         explicit FileDescriptor(DirectoryEntry& fat_entry);
-        size_t Read(void* buf, size_t len);
+        size_t Read(void* buf, size_t len) override;
 
     private:
         DirectoryEntry& fat_entry_; // このファイルディスクプリタが指すファイルへの参照

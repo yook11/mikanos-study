@@ -9,6 +9,7 @@
 #include <deque>
 #include "window.hpp"
 #include "fat.hpp"
+#include "task.hpp"
 
 class Terminal {
     public:
@@ -42,6 +43,16 @@ class Terminal {
         int cmd_history_index_{-1};
         Rectangle<int> HistoryUpDown(int direction);
         bool show_window_;
+};
+
+class TerminalFileDescriptor : public FileDescriptor {
+    public:
+        explicit TerminalFileDescriptor(Task& task, Terminal& term);
+        size_t Read(void* buf, size_t len) override;
+    
+    private:
+        Task& task_;
+        Terminal& term_;
 };
 
 void TaskTerminal(uint64_t task_id, int64_t data);
