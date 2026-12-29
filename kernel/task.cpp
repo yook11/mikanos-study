@@ -93,6 +93,10 @@ uint64_t& Task::OSStackPointer() {
     return os_stack_ptr_;
 }
 
+std::vector<std::unique_ptr<fat::FileDescriptor>>& Task::Files() {
+    return files_;
+}
+
 TaskManager::TaskManager() {
     // main関数を実行しているコンテキストに対応したタスクを追加する。
     Task& task = NewTask()

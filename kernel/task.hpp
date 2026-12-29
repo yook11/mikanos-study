@@ -10,6 +10,7 @@
 
 #include "error.hpp"
 #include "message.hpp"
+#include "fat.hpp"
 
 struct TaskContext {
   uint64_t cr3, rip, rflags, reserved1; // offset 0x00
@@ -35,7 +36,8 @@ class Task {
         std::optional<Message> ReceiveMessage();
         bool Running();
         unsigned int Level();
-        uint64_t& OSStackPointer();
+        uint64_t& OSStackPointer(); 
+        std::vector<std::unique_ptr<fat::FileDescriptor>>& Files();
     
     private:
         uint64_t id_;
@@ -45,6 +47,7 @@ class Task {
         unsigned int level_{kDefaultLevel};
         bool running_{false};
         uint64_t os_stack_ptr_;
+        std::vector<std::unique_ptr<fat::FileDescriptor>> files_{};
 
         Task& SetLevel(int level) { level_ = level; return *this; }
         Task& SetRunning(bool running) { running_ = running; return *this; }

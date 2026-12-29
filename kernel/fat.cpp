@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <cctype>
+#include <algorithm>
 
 namespace fat {
 
@@ -70,23 +71,74 @@ bool NameIsEqual(const DirectoryEntry& entry, const char* name) {
     return memcmp(entry.name, name83, sizeof(name83)) == 0;
 }
 
-DirectoryEntry* FindFile(const char* name, unsigned long directory_cluster) {
-    if (directory_cluster == 0) {
+void FormatName(const DirectoryEntry& entry, char* dest) {
+    char base[9], ext[4];
+    ReadName(entry, base, ext);
+    strcpy(dest, base);
+
+    if (ext[0] != '\0') {
+        strcat(dest, ".");
+        strcat(dest, ext);  
+    }
+}
+
+std::pair<const char*, bool>
+NextPathElement(const char* path, char* path_elem) {
+    const char* next_slash = strchr(path, '/');
+    if (next_slash == nullptr) {
+        if (strlen(path) > 12) {
+            path_elem[0] = '\0';
+        } else {
+            strcpy(path_elem, path);
+        }
+        return { nullptr, false };
+    }
+
+    // /より後ろの要素を除いて処理する
+    const auto elem_len = next_slash - path;
+    if (elem_len > 12) {
+        path_elem[0] = '\0';
+    } else {
+        strncpy(path_elem, path, elem_len);
+        path_elem[elem_len] = '\0';
+    }
+    return { &next_slash[1], true };
+}
+
+std::pair<DirectoryEntry*, bool>
+FindFile(const char* path, unsigned long directory_cluster) {
+    if (path[0] == '/') {
+        directory_cluster = boot_volume_image->root_cluster;
+        ++path;
+    } else if (directory_cluster == 0) {
         directory_cluster = boot_volume_image->root_cluster;
     }
+
+    char path_elem[128];
+    const auto [ next_path, post_slash ] = NextPathElement(path, path_elem);
+    const bool path_last = next_path == nullptr || next_path[0] == '\0';
 
     while (directory_cluster != kEndOfClusterchain) {
         auto dir = GetSectorByCluster<DirectoryEntry>(directory_cluster);
         for (int i = 0; i < bytes_per_cluster / sizeof(DirectoryEntry); ++i) {
-            if (NameIsEqual(dir[i], name)) {
-                return &dir[i];
+            if (dir[i].name[0] == 0x00) {
+                goto not_found;
+            } else if (!NameIsEqual(dir[i], path_elem)) {
+                continue;
+            }
+
+            if (dir[i].attr == Attribute::kDirectory && !path_last) {
+                return FindFile(next_path, dir[i].FirstCluster());
+            } else {
+                // dir[i] がディレクトリではないか、パスの末尾に来てしまったので探索をやめる
+                return { &dir[i], post_slash };
             }
         }
-
         directory_cluster = NextCluster(directory_cluster);
     }
 
-    return nullptr;
+not_found:
+    return { nullptr, post_slash };
 }
 
 size_t LoadFile(void* buf, size_t len, const DirectoryEntry& entry) {
@@ -111,6 +163,39 @@ size_t LoadFile(void* buf, size_t len, const DirectoryEntry& entry) {
     
     return p - buf_uint8;
 }
+
+
+FileDescriptor::FileDescriptor(DirectoryEntry& fat_entry)
+    : fat_entry_{fat_entry} {}
+
+size_t FileDescriptor::Read(void* buf, size_t requested_bytes) {
+    // クラスタ０は先頭をクラスタを指している
+    if (rd_cluster_ == 0) {
+        rd_cluster_ = fat_entry_.FirstCluster();
+    }
+    uint8_t* buf8 = reinterpret_cast<uint8_t*>(buf);
+    const size_t remaining_bytes = fat_entry_.file_size - rd_off_;
+    const size_t bytes_to_read = std::min(requested_bytes, remaining_bytes);
+
+    size_t total = 0;
+    while (total < bytes_to_read) {
+        uint8_t* cluster_data = GetSectorByCluster<uint8_t>(rd_cluster_);
+        size_t chunk_size = std::min(bytes_to_read - total, bytes_per_cluster - rd_cluster_off_);
+        memcpy(&buf8[total], &cluster_data[rd_cluster_off_], chunk_size);
+        total += chunk_size;
+
+        rd_cluster_off_ += chunk_size;
+        // クラスタを最後まで読み終わったら次のクラスタに進み、先頭から読めるようにする
+        if (rd_cluster_off_ == bytes_per_cluster) {
+            rd_cluster_ = NextCluster(rd_cluster_);
+            rd_cluster_off_ = 0;
+        }
+    }
+
+    rd_off_ += total;
+    return total;
+}
+
 
 } // namespace fat
 

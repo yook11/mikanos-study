@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <utility>
 
 namespace fat {
 
@@ -68,6 +69,18 @@ struct DirectoryEntry {
 
 static_assert(sizeof(DirectoryEntry) == 32);
 
+class FileDescriptor {
+    public:
+        explicit FileDescriptor(DirectoryEntry& fat_entry);
+        size_t Read(void* buf, size_t len);
+
+    private:
+        DirectoryEntry& fat_entry_; // このファイルディスクプリタが指すファイルへの参照
+        size_t rd_off_ = 0; // ファイルの先頭からの読み込みオフセット
+        unsigned long rd_cluster_ = 0; // rd_off_が指す位置に対応するクラスタ番号
+        size_t rd_cluster_off_ = 0; // クラスタ先頭からのオフセット
+};
+
 // ブートローダから渡されたボリューム（FAT32 のバイト列）の先頭
 extern BPB* boot_volume_image;
 extern unsigned long bytes_per_cluster;
@@ -91,7 +104,9 @@ T* GetSectorByCluster(unsigned long cluster) {
  * base は 9 バイト以上、ext は 4 バイト以上の配列を渡す。
  */
 void ReadName(const DirectoryEntry& entry, char* base, char* ext);
-DirectoryEntry* FindFile(const char* name, unsigned long directory_cluster = 0);
+void FormatName(const DirectoryEntry& entry, char* dest);
+std::pair<const char*, bool> NextPathElement(const char* path, char* path_elem);
+std::pair<DirectoryEntry*, bool> FindFile(const char* path, unsigned long directory_cluster = 0);
 size_t LoadFile(void* buf, size_t len, const DirectoryEntry& entry);
 
 } // namespace fat
