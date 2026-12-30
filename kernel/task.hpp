@@ -38,6 +38,10 @@ class Task {
         unsigned int Level();
         uint64_t& OSStackPointer(); 
         std::vector<std::unique_ptr<::FileDescriptor>>& Files();
+        uint64_t DPagingBegin() const;
+        void SetDPagingBegin(uint64_t v);
+        uint64_t DPagingEnd() const;
+        void SetDPagingEnd(uint64_t v);
     
     private:
         uint64_t id_;
@@ -48,6 +52,7 @@ class Task {
         bool running_{false};
         uint64_t os_stack_ptr_;
         std::vector<std::unique_ptr<::FileDescriptor>> files_{};
+        uint64_t dpaging_begin_{0}, dpaging_end_{0};
 
         Task& SetLevel(int level) { level_ = level; return *this; }
         Task& SetRunning(bool running) { running_ = running; return *this; }

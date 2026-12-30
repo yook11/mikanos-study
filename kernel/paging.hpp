@@ -1,6 +1,7 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#include "error.hpp"
 
 const size_t kPageDirectoryCount = 64;
 
@@ -8,6 +9,7 @@ void SetupIdentityPageTable();
 
 void InitializePaging();
 void ResetCR3();
+Error HandlePageFault(uint64_t error_code, uint64_t causal_addr);
 
 union PageMapEntry {
     uint64_t data;
@@ -75,3 +77,6 @@ union LinearAddress4Level {
         }
     }
 };
+
+WithError<PageMapEntry*> NewPageMap();
+Error SetupPageMaps(LinearAddress4Level addr, size_t num_4kpages);
