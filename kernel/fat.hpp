@@ -153,12 +153,17 @@ class FileDescriptor : public ::FileDescriptor{
     public:
         explicit FileDescriptor(DirectoryEntry& fat_entry);
         size_t Read(void* buf, size_t len) override;
+        size_t Write(const void* buf, size_t len) override;
+        void SeekToEnd();
 
     private:
         DirectoryEntry& fat_entry_; // このファイルディスクプリタが指すファイルへの参照
         size_t rd_off_ = 0; // ファイルの先頭からの読み込みオフセット
         unsigned long rd_cluster_ = 0; // rd_off_が指す位置に対応するクラスタ番号
         size_t rd_cluster_off_ = 0; // クラスタ先頭からのオフセット
+        size_t wr_off_ = 0;
+        unsigned long wr_cluster_ = 0;
+        size_t wr_cluster_off_ = 0;
 };
 
 } // namespace fat

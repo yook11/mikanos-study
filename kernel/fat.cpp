@@ -221,6 +221,86 @@ size_t FileDescriptor::Read(void* buf, size_t requested_bytes) {
     return total;
 }
 
+unsigned long AllocateClusterChain(size_t n) {
+    uint32_t* fat = GetFAT();
+    unsigned long first_cluster;
+    for (first_cluster = 2; ; ++first_cluster) {
+        if (fat[first_cluster] == 0) {
+            fat[first_cluster] = kEndOfClusterchain;
+            break;
+        }
+    }
+
+    if (n > 1) {
+        ExtendCluster(first_cluster, n - 1) ;
+    }
+    return first_cluster;
+}
+
+size_t FileDescriptor::Write(const void* buf, size_t len) {
+    auto num_cluster = [](size_t bytes) {
+        return (bytes + bytes_per_cluster - 1) / bytes_per_cluster;
+    };
+
+    // 書き込み先のクラスタを決める
+    // すでに書き込まれているとき != 0の時は先頭を書き込み先に設定する
+    // まだ一度も書き込まれていないとき(else)新しくクラスタを確保してエントリに記録する
+    if (wr_cluster_ == 0) {
+        if (fat_entry_.FirstCluster() != 0) {
+            wr_cluster_ = fat_entry_.FirstCluster();
+        } else {
+            wr_cluster_ = AllocateClusterChain(num_cluster(len));
+            fat_entry_.first_cluster_low = wr_cluster_ & 0xffff;
+            fat_entry_.first_cluster_high = (wr_cluster_ >> 16) & 0xffff;
+        }
+    }
+
+    const uint8_t* buf8 = reinterpret_cast<const uint8_t*>(buf);
+
+    size_t total = 0;
+    while (total < len) {
+        // クラスタを最後まで書き込んだとき
+        if (wr_cluster_off_ == bytes_per_cluster) {
+            const auto next_cluster = NextCluster(wr_cluster_);
+            // クラスタが足りないとき今回必要な容量を確保する
+            if (next_cluster == kEndOfClusterchain) {
+                wr_cluster_ = ExtendCluster(wr_cluster_, num_cluster(len - total));
+            } else {
+                wr_cluster_ = next_cluster;
+            }
+            // 新しいクラスタのオフセットが先頭になるように
+            wr_cluster_off_ = 0;
+        }
+
+        uint8_t* sec = GetSectorByCluster<uint8_t>(wr_cluster_);
+        size_t n = std::min(len - total, bytes_per_cluster - wr_cluster_off_);
+        memcpy(&sec[wr_cluster_off_], &buf8[total], n);
+        total += n;
+
+        wr_cluster_off_ += n;
+    }
+
+    wr_off_ += total;
+    fat_entry_.file_size = wr_off_;
+    return total;
+}
+
+void FileDescriptor::SeekToEnd() {
+    if (fat_entry_.FirstCluster() == 0) {
+        return;
+    }
+    wr_off_ = fat_entry_.file_size;
+    wr_cluster_ = fat_entry_.FirstCluster();
+
+    size_t remaining = fat_entry_.file_size;
+    while (remaining > bytes_per_cluster) {
+        wr_cluster_ = NextCluster(wr_cluster_);
+        remaining -= bytes_per_cluster;
+    }
+
+    wr_cluster_off_ = remaining;
+}
+
 void SetFileName(DirectoryEntry& entry, const char* name) {
     const char* dot_pos = strrchr(name, '.');
     // ファイル名の１１バイトを空白で埋める

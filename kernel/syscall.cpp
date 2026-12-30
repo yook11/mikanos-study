@@ -53,12 +53,14 @@ SYSCALL(PutString) {
         return { 0, E2BIG };
     }
 
-    if (fd == 1) {
-        const auto task_id = task_manager->CurrentTask().ID();
-        (*terminals)[task_id]->Print(s, len);
-        return { len, 0 };
+    __asm__("cli");
+    auto& task = task_manager->CurrentTask();
+    __asm__("sti");
+
+    if (fd < 0 || task.Files().size() <= fd || !task.Files()[fd]) {
+        return { 0, EBADF };
     }
-    return { 0, EBADF };
+    return { task.Files()[fd]->Write(s, len), 0};
 }
 
 SYSCALL(Exit) {
@@ -359,7 +361,11 @@ SYSCALL(OpenFile) {
     }
 
     size_t fd = AllocateFD(task);
-    task.Files()[fd] = std::make_unique<fat::FileDescriptor>(*file);
+    auto file_desc = std::make_unique<fat::FileDescriptor>(*file);
+    if ((flags & O_APPEND) != 0) {
+        file_desc->SeekToEnd();
+    }
+    task.Files()[fd] = std::move(file_desc);
     return { fd, 0 };
 }
 
