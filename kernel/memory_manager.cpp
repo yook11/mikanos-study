@@ -1,5 +1,6 @@
 #include "memory_manager.hpp"
 
+#include <bitset>
 #include <cstdlib>
 #include <new>
 #include <sys/types.h>
@@ -70,6 +71,15 @@ Error BitmapMemoryManager::Free(FrameID start_frame, size_t num_frames) {
         SetBit(FrameID{start_frame.ID() + i}, false);
     }
     return MAKE_ERROR(Error::kSuccess);
+}
+
+MemoryStat BitmapMemoryManager::Stat() const {
+    size_t sum = 0;
+    for (int i = range_begin_.ID() / kBItsPerMapLine; 
+         i < range_end_.ID() / kBItsPerMapLine; ++i) {
+        sum += std::bitset<kBItsPerMapLine>(alloc_map_[i]).count(); 
+    }
+    return { sum, range_end_.ID() - range_begin_.ID() };
 }
 
 extern "C" caddr_t program_break, program_break_end;

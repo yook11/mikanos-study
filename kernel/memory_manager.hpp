@@ -21,6 +21,11 @@ namespace {
     }
 }
 
+struct MemoryStat {
+    size_t allocated_frames;
+    size_t total_frames;
+};
+
 /** @brief 物理メモリフレーム１つの大きさ（バイト） */
 static const auto kBytesPerFrame{4_KiB};
 
@@ -64,6 +69,8 @@ class BitmapMemoryManager {
       * この呼び出し以降,Ａｌｌｏｃａｔｅによるメモリ割り当ては設定された範囲内でのみ行われる
      */
     void SetMemoryRange(FrameID range_begin, FrameID range_end);
+
+    MemoryStat Stat() const;
 
     private:
         std::array<MapLineType, kFrameCount / kBItsPerMapLine> alloc_map_;

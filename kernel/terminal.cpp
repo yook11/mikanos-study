@@ -106,7 +106,9 @@ WithError<uint64_t> CopyLoadSegments(Elf64_Ehdr* ehdr) {
         LinearAddress4Level dest_addr;
         dest_addr.value = phdr[i].p_vaddr;
         last_addr = std::max(last_addr, phdr[i].p_vaddr + phdr[i].p_memsz);
-        const auto num_4kpages = (phdr[i].p_memsz + 4095) / 4096;
+        // セグメントがページの途中から始まるときは、その分も含めてページ数を数える
+        const auto num_4kpages =
+            (dest_addr.parts.offset + phdr[i].p_memsz + 4095) / 4096;
 
         if (auto err = SetupPageMaps(dest_addr, num_4kpages)) {
             return { 0, err };
@@ -385,6 +387,8 @@ Error Terminal::ExecuteFile(const fat::DirectoryEntry& file_entry, char* command
     task.SetDPagingBegin(elf_next_page);
     task.SetDPagingEnd(elf_next_page);
 
+    task.SetFileMapEnd(0xffff'ffff'ffff'e000);
+
     auto entry_addr = elf_header->e_entry;
 
     int ret = CallApp(
@@ -393,6 +397,7 @@ Error Terminal::ExecuteFile(const fat::DirectoryEntry& file_entry, char* command
         &task.OSStackPointer()
     );
     task.Files().clear();
+    task.FileMaps().clear();
 
     char s[64];
     sprintf(s, "app exited. ret = %d\n", ret);
@@ -494,6 +499,18 @@ void Terminal::ExecuteLine() {
         task_manager->NewTask()
             .InitContext(TaskTerminal, reinterpret_cast<int64_t>(first_arg))
             .Wakeup();
+    }  else if (strcmp(command, "memstat") == 0){
+        const auto p_stat = memory_manager->Stat();
+
+        char s[64];
+        sprintf(s, "Phys used: %lu frames (%llu MiD)\n",
+                p_stat.allocated_frames,
+                p_stat.allocated_frames * kBytesPerFrame / 1024 / 1024);
+        Print(s);
+        sprintf(s, "Phys total: %lu frames (%llu MiB)\n",
+                p_stat.total_frames,
+                p_stat.total_frames * kBytesPerFrame / 1024 / 1024);
+        Print(s);
     } else if (command[0] != 0) {
         auto [ file_entry, post_slash ] = fat::FindFile(command);
         if (!file_entry) {

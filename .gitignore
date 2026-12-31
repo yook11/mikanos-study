@@ -15,6 +15,7 @@ apps/*
 !apps/blocks/
 !apps/fault/
 !apps/dpage/
+!apps/mmap/
 !apps/Makefile.elfapp
 !apps/syscall.asm
 !apps/syscall.h
@@ -33,6 +34,7 @@ apps/timer/timer
 apps/blocks/blocks
 apps/fault/fault
 apps/dpage/dpage
+apps/mmap/mmap
 apps/**/*.o
 
 # 動作確認で出たファイル

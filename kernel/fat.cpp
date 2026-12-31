@@ -301,6 +301,21 @@ void FileDescriptor::SeekToEnd() {
     wr_cluster_off_ = remaining;
 }
 
+size_t FileDescriptor::Load(void* buf, size_t len, size_t offset) {
+    FileDescriptor fd{fat_entry_};
+    fd.rd_off_ = offset;
+
+    unsigned long cluster = fat_entry_.FirstCluster();
+    while (offset >= bytes_per_cluster) {
+        offset -= bytes_per_cluster;
+        cluster = NextCluster(cluster);
+    }
+
+    fd.rd_cluster_ = cluster;
+    fd.rd_cluster_off_ = offset;
+    return fd.Read(buf, len);
+}
+
 void SetFileName(DirectoryEntry& entry, const char* name) {
     const char* dot_pos = strrchr(name, '.');
     // ファイル名の１１バイトを空白で埋める
