@@ -10,6 +10,13 @@
 #include "window.hpp"
 #include "fat.hpp"
 #include "task.hpp"
+#include "paging.hpp"
+
+struct AppLoadInfo {
+    uint64_t vaddr_end; // アプリのロードセグメントの最終アドレスを記録する。
+    uint64_t entry;
+    PageMapEntry* pml4;
+};
 
 class Terminal {
     public:
@@ -36,7 +43,7 @@ class Terminal {
         int linebuf_index_{0};
         std::array<char, kLineMax> linebuf_{};
         void Scroll();
-        Error ExecuteFile(const fat::DirectoryEntry& file_entry, char* command, char* first_arg);
+        Error ExecuteFile(fat::DirectoryEntry& file_entry, char* command, char* first_arg);
         void ExecuteLine();
 
         std::deque<std::array<char, kLineMax>> cmd_history_{};
@@ -58,5 +65,9 @@ class TerminalFileDescriptor : public FileDescriptor {
         Terminal& term_;
 };
 
+WithError<AppLoadInfo> LoadApp(fat::DirectoryEntry& file_entry, Task& task);
 void TaskTerminal(uint64_t task_id, int64_t data);
 extern std::map<uint64_t, Terminal*>* terminals;
+extern std::map<fat::DirectoryEntry*, AppLoadInfo>* app_loads;
+Error CopyPageMaps(PageMapEntry* dest, PageMapEntry* src, int part, int start);
+

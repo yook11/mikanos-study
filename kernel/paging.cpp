@@ -26,7 +26,9 @@ void SetupIdentityPageTable() {
             page_directory[i_pdpt][i_pd] = i_pdpt * kPageSize1G + i_pd * kPageSize2M | 0x083;
         }
     }
-    SetCR3(reinterpret_cast<uint64_t>(&pml4_table[0]));
+    ResetCR3();
+    SetCR0(GetCR0() & 0xfffeffff);
+
 }
 
 void InitializePaging() {
@@ -70,7 +72,8 @@ WithError<PageMapEntry*> SetNewPageMapIfNotPresent(PageMapEntry& entry) {
 }
 
 WithError<size_t> SetupPageMap(
-        PageMapEntry* page_map, int page_map_level, LinearAddress4Level addr, size_t num_4kpages) {
+        PageMapEntry* page_map, int page_map_level, LinearAddress4Level addr, 
+        size_t num_4kpages, bool writable) {
     while (num_4kpages > 0) {
         // 仮想アドレスから今の階層テーブルで使用するエントリ行番号を取り出す
         const auto entry_index = addr.Part(page_map_level);
@@ -80,18 +83,18 @@ WithError<size_t> SetupPageMap(
             return { num_4kpages, err };
         }
         
-        // このメモリに書き込んでよいことを示すフラグを立てる
-        page_map[entry_index].bits.writable = 1;
         // アプリの領域がOSの領域を読み書きできないようにする
         page_map[entry_index].bits.user = 1;
 
         // 一番下のPTにたどり着いたとき、物理アドレスを割り当てることができる
         if (page_map_level == 1) {
             --num_4kpages;
+            page_map[entry_index].bits.writable = writable;
         // PTでないときは
         } else {
+            page_map[entry_index].bits.writable = true;
             auto [ num_remain_pages, err ] =
-                SetupPageMap(child_map, page_map_level - 1, addr, num_4kpages);
+                SetupPageMap(child_map, page_map_level - 1, addr, num_4kpages, writable);
             if (err) {
                 return { num_4kpages, err };
             }
@@ -113,9 +116,9 @@ WithError<size_t> SetupPageMap(
     return { num_4kpages, MAKE_ERROR(Error::kSuccess) };
 }
 
-Error SetupPageMaps(LinearAddress4Level addr, size_t num_4kpages) {
+Error SetupPageMaps(LinearAddress4Level addr, size_t num_4kpages, bool writable) {
     auto pml4_table = reinterpret_cast<PageMapEntry*>(GetCR3());
-    return SetupPageMap(pml4_table, 4, addr, num_4kpages).error;
+    return SetupPageMap(pml4_table, 4, addr, num_4kpages, writable).error;
 }
 
 const FileMapping* FindFileMapping(const std::vector<FileMapping>& fmaps, uint64_t causal_vaddr) {
@@ -141,9 +144,45 @@ Error PreparePageCache(FileDescriptor& fd, const FileMapping& m, uint64_t causal
     return MAKE_ERROR(Error::kSuccess);
 }
 
+Error SetPageContent(PageMapEntry* table, int part, LinearAddress4Level addr, PageMapEntry* content) {
+    if (part == 1) {
+        const auto i = addr.Part(part);
+        // 新しいコピー済みの物理フレームに変える
+        table[i].SetPointer(content);
+        table[i].bits.writable = 1;
+        // 仮想アドレスから物理アドレスの変換キャッシュを消す
+        InvalidateTLB(addr.value);
+        return MAKE_ERROR(Error::kSuccess);
+    }
+
+    const auto i = addr.Part(part);
+    return SetPageContent(table[i].Pointer(), part - 1, addr, content);
+}
+
+Error CopyOnePage(uint64_t causal_addr) {
+    auto [ p, err ] = NewPageMap();
+    if (err) {
+        return err;
+    }
+    const auto aligned_addr = causal_addr & 0xffff'ffff'ffff'f000;
+    memcpy(p, reinterpret_cast<const void*>(aligned_addr), 4096);
+    return SetPageContent(
+        reinterpret_cast<PageMapEntry*>(GetCR3()), 
+        4,
+        LinearAddress4Level{causal_addr},
+        p
+    );
+
+}
+
 Error HandlePageFault(uint64_t error_code, uint64_t causal_addr) {
     auto& task = task_manager->CurrentTask();
-    if (error_code & 1) { // P=1 かつページレベルの権限違反により例外が起きた
+    const bool present = (error_code >> 0) & 1;
+    const bool rw      = (error_code >> 1) & 1;
+    const bool user    = (error_code >> 2) & 1;
+    if (present && rw && user) {
+        return CopyOnePage(causal_addr);
+    } else if (present) { // P=1 かつページレベルの権限違反により例外が起きた
         return MAKE_ERROR(Error::kAlreadyAllocated);
     }
     if (task.DPagingBegin() <= causal_addr && causal_addr < task.DPagingEnd()) {
@@ -153,4 +192,33 @@ Error HandlePageFault(uint64_t error_code, uint64_t causal_addr) {
         return PreparePageCache(*task.Files()[m->fd], *m, causal_addr);
     }
     return MAKE_ERROR(Error::kIndexOutOfRange);
+}
+
+Error CleanPageMaps(LinearAddress4Level addr) {
+    auto pml4_table = reinterpret_cast<PageMapEntry*>(GetCR3());
+    return CleanPageMap(pml4_table, 4, addr.Part(4));
+}
+
+Error CleanPageMap(PageMapEntry* page_map, int page_map_level, int start) {
+    for (int i = start; i < 512; ++i) {
+        auto entry = page_map[i];
+        if (!entry.bits.present) {
+            continue;
+        }
+        if (page_map_level > 1) {
+            if (auto err = CleanPageMap(entry.Pointer(), page_map_level - 1, 0)) {
+                return err;
+            }
+        }
+
+        if (entry.bits.writable) {
+            const auto entry_addr = reinterpret_cast<uintptr_t>(entry.Pointer());
+            const FrameID map_frame{entry_addr / kBytesPerFrame};
+            if (auto err = memory_manager->Free(map_frame, 1)) {
+                return err;
+            }
+        }
+        page_map[i].data = 0;
+    }
+    return MAKE_ERROR(Error::kSuccess);
 }

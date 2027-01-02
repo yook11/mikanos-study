@@ -79,4 +79,6 @@ union LinearAddress4Level {
 };
 
 WithError<PageMapEntry*> NewPageMap();
-Error SetupPageMaps(LinearAddress4Level addr, size_t num_4kpages);
+Error SetupPageMaps(LinearAddress4Level addr, size_t num_4kpages, bool writable = true);
+Error CleanPageMap(PageMapEntry* page_map, int page_map_level, int start);
+Error CleanPageMaps(LinearAddress4Level addr);

@@ -110,7 +110,7 @@ WithError<uint64_t> CopyLoadSegments(Elf64_Ehdr* ehdr) {
         const auto num_4kpages =
             (dest_addr.parts.offset + phdr[i].p_memsz + 4095) / 4096;
 
-        if (auto err = SetupPageMaps(dest_addr, num_4kpages)) {
+        if (auto err = SetupPageMaps(dest_addr, num_4kpages, false)) {
             return { 0, err };
         }
 
@@ -133,43 +133,6 @@ WithError<uint64_t> LoadELF(Elf64_Ehdr* ehdr) {
     }
 
     return CopyLoadSegments(ehdr);
-}
-
-Error CleanPageMap(PageMapEntry* page_map, int page_map_level) {
-    for (int i = 0; i < 512; ++i) {
-        auto entry = page_map[i];
-        if (!entry.bits.present) {
-            continue;
-        }
-
-        if (page_map_level > 1) {
-            if (auto err = CleanPageMap(entry.Pointer(), page_map_level - 1)) {
-                return err;
-            }
-        }
-
-        const auto entry_addr = reinterpret_cast<uintptr_t>(entry.Pointer());
-        const FrameID map_frame{entry_addr / kBytesPerFrame};
-        if (auto err = memory_manager->Free(map_frame, 1)) {
-            return err;
-        }
-        page_map[i].data = 0;
-    }
-
-    return MAKE_ERROR(Error::kSuccess);
-}
-
-Error CleanPageMaps(LinearAddress4Level addr) {
-    auto pml4_table = reinterpret_cast<PageMapEntry*>(GetCR3());
-    auto pdp_table = pml4_table[addr.parts.pml4].Pointer();
-    pml4_table[addr.parts.pml4].data = 0;
-    if (auto err = CleanPageMap(pdp_table, 3)) {
-        return err;
-    }
-
-    const auto pdp_addr = reinterpret_cast<uintptr_t>(pdp_table);
-    const FrameID pdp_frame{pdp_addr / kBytesPerFrame};
-    return memory_manager->Free(pdp_frame, 1);
 }
 
 WithError<PageMapEntry*> SetupPML4(Task& current_task) {
@@ -219,6 +182,8 @@ void ListAllEntries(Terminal* term, uint32_t dir_cluster) {
 }
 
 } // namespace
+
+std::map<fat::DirectoryEntry*, AppLoadInfo>* app_loads;
 
 void Terminal::Print(char c) {
     auto newline = [this]() {
@@ -329,33 +294,86 @@ void Terminal::Scroll() {
                   {4, 4 + 16*cursor_.y}, {8*kCoulumns, 16}, {0, 0, 0});
 }
 
-Error Terminal::ExecuteFile(const fat::DirectoryEntry& file_entry, char* command, char* first_arg) {
-    // ファイルの内容を file_buf に読み込む
+Error CopyPageMaps(PageMapEntry* dest, PageMapEntry* src, int part, int start) {
+    for (int i = start; i < 512; i++) {
+        if (!src[i].bits.present) {
+            continue;
+        } 
+        if (part == 1) {
+            dest[i] = src[i];
+            dest[i].bits.writable = false;
+            continue;
+        }
+        auto [ table, err ] = NewPageMap();
+        if (err) {
+            return err;
+        }
+        dest[i] = src[i]; 
+        dest[i].SetPointer(table);
+
+        if (auto err = CopyPageMaps(table, src[i].Pointer(), part - 1, 0)) {
+            return err;
+        }
+    }
+    return MAKE_ERROR(Error::kSuccess);
+}
+
+WithError<AppLoadInfo> LoadApp(fat::DirectoryEntry& file_entry, Task& task) {
+    // 物理フレームを確保してPML4テーブルを作成する
+    PageMapEntry* temp_pml4;
+    if (auto [ pml4, err ] = SetupPML4(task); err) {
+        return { {}, err };
+    } else {
+        temp_pml4 = pml4;
+    }
+
+    // このアプリがロード済みだった場合
+    // アプリの階層ページング構造の設定をコピーして呼び出し側に返す
+    if (auto it = app_loads->find(&file_entry); it != app_loads->end()) {
+        AppLoadInfo app_load = it->second;
+        auto err = CopyPageMaps(temp_pml4, app_load.pml4, 4, 256);
+        app_load.pml4 = temp_pml4;
+        return { app_load, err };
+    }
+
     std::vector<uint8_t> file_buf(file_entry.file_size);
     fat::LoadFile(&file_buf[0], file_buf.size(), file_entry);
 
-    // ファイルがELF形式でないとき、先頭からそのまま実行する
     auto elf_header = reinterpret_cast<Elf64_Ehdr*>(&file_buf[0]);
-
     if (memcmp(elf_header->e_ident, "\x7f" "ELF", 4) != 0) {
-        return MAKE_ERROR(Error::kInvalidFile);
+        return { {}, MAKE_ERROR(Error::kInvalidFile) };
     }
 
-    // アプリケーションに渡す引数を作成して、アプリを仮想アドレスに配置する
+    auto [ last_addr, err_load ] = LoadELF(elf_header);
+    if (err_load) {
+        return { {}, err_load };
+    }
+
+    AppLoadInfo app_load{last_addr, elf_header->e_entry, temp_pml4};
+    app_loads->insert(std::make_pair(&file_entry, app_load));
+
+    if (auto [ pml4, err ] = SetupPML4(task); err) {
+        return { app_load, err };
+    } else {
+        app_load.pml4 = pml4;
+    }
+    auto err = CopyPageMaps(app_load.pml4, temp_pml4, 4, 256);
+    return { app_load, err };
+}
+
+Error Terminal::ExecuteFile(fat::DirectoryEntry& file_entry, char* command, char* first_arg) {
+    // 今のタスクを取得する
     __asm__("cli");
     auto& task = task_manager->CurrentTask();
     __asm__("sti");
 
-    if (auto pml4 = SetupPML4(task); pml4.error) {
-        return pml4.error;
+    // アプリを仮想アドレスに配置する (初回はロード、２回目はコピー)
+    auto [ app_load, err ] = LoadApp(file_entry, task);
+    if (err) {
+        return err;
     }
 
-    const auto [ elf_last_addr, elf_err ] = LoadELF(elf_header);
-    if (elf_err) {
-        return elf_err;
-    }
-
-    // argvをアプリ用のページに作成する
+    // 引数用のページを作り、argv を書き込む
     LinearAddress4Level args_frame_addr{0xffff'ffff'ffff'f000};
     if (auto err = SetupPageMaps(args_frame_addr, 1)) {
         return err;
@@ -369,30 +387,28 @@ Error Terminal::ExecuteFile(const fat::DirectoryEntry& file_entry, char* command
         return argc.error;
     }
 
-    // スタックを用意してアプリを起動する
-    LinearAddress4Level stack_frame_addr{0xffff'ffff'ffffe000};
+    // スタック用のページを作る
+    LinearAddress4Level stack_frame_addr{0xffff'ffff'ffff'e000};
     if (auto err = SetupPageMaps(stack_frame_addr, 1)) {
         return err;
     }
 
-    // ターミナルの標準入力をファイルディスクプリタとして設定する 0~3
+    // ターミナルの標準入出力をファイルディスクリプタとして設定する 0~2
     for (int i = 0; i < 3; i++) {
         task.Files().push_back(
             std::make_unique<TerminalFileDescriptor>(task, *this)
         );
     }
 
-    const uint64_t elf_next_page = 
-        (elf_last_addr + 4095) & 0xffff'ffff'ffff'f000;
+    // デマンドページングとファイルマップの範囲を決める
+    const uint64_t elf_next_page =
+        (app_load.vaddr_end + 4095) & 0xffff'ffff'ffff'f000;
     task.SetDPagingBegin(elf_next_page);
     task.SetDPagingEnd(elf_next_page);
-
     task.SetFileMapEnd(0xffff'ffff'ffff'e000);
 
-    auto entry_addr = elf_header->e_entry;
-
     int ret = CallApp(
-        argc.value, argv, 3 << 3 | 3, entry_addr,
+        argc.value, argv, 3 << 3 | 3, app_load.entry,
         stack_frame_addr.value + 4096 - 8,
         &task.OSStackPointer()
     );
@@ -404,8 +420,7 @@ Error Terminal::ExecuteFile(const fat::DirectoryEntry& file_entry, char* command
     Print(s);
 
     // アプリ用に作ったページテーブルを片付ける
-    const auto addr_first = GetFirstLoadAddress(elf_header);
-    if (auto err = CleanPageMaps(LinearAddress4Level{addr_first})) {
+    if (auto err = CleanPageMaps(LinearAddress4Level{0xffff'8000'0000'0000})) {
         return err;
     }
     return FreePML4(task);
