@@ -20,6 +20,7 @@
 #include "task.hpp"
 #include "keyboard.hpp"
 #include "paging.hpp"
+#include "font.hpp"
 
 namespace {
 
@@ -185,7 +186,11 @@ void ListAllEntries(Terminal* term, uint32_t dir_cluster) {
 
 std::map<fat::DirectoryEntry*, AppLoadInfo>* app_loads;
 
-void Terminal::Print(char c) {
+void Terminal::Print(char32_t c) {
+    if (!show_window_) {
+        return;
+    }
+
     auto newline = [this]() {
         cursor_.x = 0;
         if (cursor_.y < kRows - 1) {
@@ -195,33 +200,40 @@ void Terminal::Print(char c) {
         }
     };
 
-    if (c == '\n') {
+    if (c == U'\n') {
         newline();
-    } else {
-        if (show_window_) {
-            WriteAscii(*window_->Writer(), CalcCursorPos(), c, {255, 255, 255});
-        }
-        if (cursor_.x == kCoulumns - 1) {
+    } else if (IsHankaku(c)) {
+        if (cursor_.x == kCoulumns) {
             newline();
-        } else {
-            ++cursor_.x;
         }
+        WriteUnicode(*window_->Writer(), CalcCursorPos(), c, {255, 255, 255});
+        ++cursor_.x;
+    } else {
+        if (cursor_.x >= kCoulumns - 1) {
+            newline();
+        }
+        WriteUnicode(*window_->Writer(), CalcCursorPos(), c, {255, 255, 255});
+        cursor_.x += 2;
     }
 }
 
 void Terminal::Print(const char* s, std::optional<size_t> len) {
     DrawCursor(false);
 
-    if (len) {
-        for (size_t i = 0; i < *len; ++i) {
-            Print(*s);
-            ++s;
+    // UTF-8 の文字列を 1 文字ずつ取り出して表示する
+    const size_t num_bytes = len ? *len : strlen(s);
+    size_t i = 0;
+    while (i < num_bytes) {
+        const size_t u8_size = CountUTF8Size(s[i]);
+        // 不正なバイトや途中で切れた文字は、1 バイトだけ進めて読み飛ばす
+        if (u8_size == 0 || num_bytes - i < u8_size) {
+            Print(U'□');
+            ++i;
+            continue;
         }
-    } else {
-        while (*s) {
-            Print(*s);
-            ++s;
-        }
+        const auto [ u32, bytes ] = ConvertUTF8To32(&s[i]);
+        Print(u32);
+        i += bytes;
     }
 
     DrawCursor(true);
@@ -493,20 +505,21 @@ void Terminal::ExecuteLine() {
             Print(name);
             Print(" is not a directory\n");
         } else {
-            auto cluster = file_entry->FirstCluster();
-            auto remain_bytes = file_entry->file_size;
+            fat::FileDescriptor fd{*file_entry};
+            char u8buf[4];
 
             DrawCursor(false);
-            while (cluster != 0 && cluster != fat::kEndOfClusterchain) {
-                char* p = fat::GetSectorByCluster<char>(cluster);
-
-                int i = 0;
-                for (; i < fat::bytes_per_cluster && i < remain_bytes; ++i) {
-                    Print(*p);
-                    ++p;
+            while (true) {
+                if (fd.Read(&u8buf[0], 1) != 1) {
+                    break;
                 }
-                remain_bytes -= i;
-                cluster = fat::NextCluster(cluster);
+                const int u8_remain = CountUTF8Size(u8buf[0]) - 1;
+                if (u8_remain > 0 && fd.Read(&u8buf[1], u8_remain) != u8_remain) {
+                    break;
+                }
+
+                const auto [ u32, u8_next ] = ConvertUTF8To32(u8buf);
+                Print(u32 ? u32 : U'□');
             }
             DrawCursor(true);
         }

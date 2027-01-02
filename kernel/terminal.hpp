@@ -27,7 +27,7 @@ class Terminal {
         unsigned int LayerID() const { return layer_id_; }
         Rectangle<int> BlinkCursor();
         Rectangle<int> InputKey(uint8_t modifier, uint8_t keycode, char ascii);
-        void Print(char c);
+        void Print(char32_t c);
         void Print(const char* s, std::optional<size_t> len = std::nullopt);
     
     private:
